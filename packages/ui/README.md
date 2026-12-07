@@ -563,15 +563,24 @@ hex, so it gets the sRGB colors and redefines its theme when the tokens change.
 kind of code, the TextMate scopes that read as it, the token it's drawn in and
 its font style. A host that highlights code with its own renderer, such as a
 native app running Shiki, builds its syntax theme from it, so its code reads
-the same as the components':
+the same as the components'. Code no scope names takes the theme's
+`--theme-code-text` on `--theme-code-bg`:
 
 ```ts
-import { CODE_SCOPES } from '@parallelworks/ui/theme'
+import type { ThemeRegistration } from 'shiki'
+import { CODE_SCOPES, deriveTheme, schemeFor } from '@parallelworks/ui/theme'
 
-const tokenColors = CODE_SCOPES.map(({ scopes, token, fontStyle }) => ({
-  scope: [...scopes],
-  settings: { foreground: colors[token], fontStyle },
-}))
+const colors = deriveTheme(schemeFor(theme, mode))
+const syntax: ThemeRegistration = {
+  name: `code-${mode}`,
+  type: mode,
+  fg: colors['--theme-code-text'],
+  bg: colors['--theme-code-bg'],
+  tokenColors: CODE_SCOPES.map(({ scopes, token, fontStyle }) => ({
+    scope: [...scopes],
+    settings: { foreground: colors[token], ...(fontStyle ? { fontStyle } : {}) },
+  })),
+}
 ```
 
 ### Moving a stored palette to a seed

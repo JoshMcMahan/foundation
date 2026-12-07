@@ -3,19 +3,23 @@
 // on wide-gamut screens, without re-highlighting.
 import type { ThemeRegistration } from 'shiki'
 import { CODE_SCOPES } from '../theme/codeScopes'
+import type { ThemeToken } from '../theme/derive'
 
-const v = (token: string) => `var(--theme-code-${token})`
+const v = (token: ThemeToken) => `var(${token})`
 
 function registration(name: string, type: 'light' | 'dark'): ThemeRegistration {
   return {
     name,
     type,
-    fg: v('text'),
-    bg: v('bg'),
-    colors: { 'editor.background': v('bg'), 'editor.foreground': v('text') },
+    fg: v('--theme-code-text'),
+    bg: v('--theme-code-bg'),
+    colors: {
+      'editor.background': v('--theme-code-bg'),
+      'editor.foreground': v('--theme-code-text'),
+    },
     tokenColors: CODE_SCOPES.map(({ scopes, token, fontStyle }) => ({
       scope: [...scopes],
-      settings: { foreground: `var(${token})`, ...(fontStyle ? { fontStyle } : {}) },
+      settings: { foreground: v(token), ...(fontStyle ? { fontStyle } : {}) },
     })),
   }
 }

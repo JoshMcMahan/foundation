@@ -1,28 +1,6 @@
 import type { ThemeToken } from './derive'
 
-/** A kind of highlighted code. */
-export type CodeKind =
-  | 'comment'
-  | 'keyword'
-  | 'string'
-  | 'number'
-  | 'function'
-  | 'type'
-  | 'property'
-  | 'text'
-  | 'inserted'
-  | 'deleted'
-
-/** One kind of code: the TextMate scopes that read as it, the token it's drawn in, and its font style. */
-export interface CodeScope {
-  kind: CodeKind
-  scopes: readonly string[]
-  token: ThemeToken
-  fontStyle?: 'italic'
-}
-
-/** How highlighted code is colored: each kind's TextMate scopes and theme token, in the order a syntax theme lists them. */
-export const CODE_SCOPES: readonly CodeScope[] = [
+const TABLE = [
   {
     kind: 'comment',
     scopes: ['comment', 'punctuation.definition.comment'],
@@ -88,4 +66,23 @@ export const CODE_SCOPES: readonly CodeScope[] = [
   },
   { kind: 'inserted', scopes: ['markup.inserted'], token: '--theme-ansi-green' },
   { kind: 'deleted', scopes: ['markup.deleted'], token: '--theme-ansi-red' },
-]
+] as const satisfies readonly {
+  kind: string
+  scopes: readonly string[]
+  token: ThemeToken
+  fontStyle?: 'italic'
+}[]
+
+/** A kind of highlighted code: one for each entry of `CODE_SCOPES`. */
+export type CodeKind = (typeof TABLE)[number]['kind']
+
+/** One kind of code: the TextMate scopes that read as it, the token it's drawn in, and its font style. */
+export interface CodeKindScopes {
+  readonly kind: CodeKind
+  readonly scopes: readonly string[]
+  readonly token: ThemeToken
+  readonly fontStyle?: 'italic'
+}
+
+/** How highlighted code is colored: each kind's TextMate scopes and theme token, in the order a syntax theme lists them. Not `CODE_STYLES`, the code palettes a theme chooses among. */
+export const CODE_SCOPES: readonly CodeKindScopes[] = TABLE
