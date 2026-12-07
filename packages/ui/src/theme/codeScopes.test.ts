@@ -34,6 +34,14 @@ describe('CODE_SCOPES', () => {
     ])
   })
 
+  it('can’t be changed, as every code block is colored with it', () => {
+    expect(Object.isFrozen(CODE_SCOPES)).toBe(true)
+    for (const entry of CODE_SCOPES) {
+      expect(Object.isFrozen(entry)).toBe(true)
+      expect(Object.isFrozen(entry.scopes)).toBe(true)
+    }
+  })
+
   it('has an entry for every kind, and names each scope once', () => {
     expect(new Set(CODE_SCOPES.map(({ kind }) => kind))).toEqual(new Set(Object.keys(KINDS)))
     const scopes = CODE_SCOPES.flatMap(({ scopes }) => scopes)
@@ -46,14 +54,19 @@ describe('CODE_SCOPES', () => {
       langs: ['ts', 'diff'],
       engine: createJavaScriptRegexEngine({ forgiving: true }),
     })
-    const ts = highlighter.codeToTokensBase('const total: number = sum(1, "a") // note', {
-      lang: 'ts',
-      theme: CODE_THEME,
-    })[0]
+    const ts = highlighter.codeToTokensBase(
+      'const total: number = sum(item.size, 1, "a") // note',
+      {
+        lang: 'ts',
+        theme: CODE_THEME,
+      },
+    )[0]
     const colorOf = (text: string) => ts?.find((token) => token.content === text)?.color
     expect(colorOf('const')).toBe('var(--theme-code-keyword)')
     expect(colorOf('number')).toBe('var(--theme-code-type)')
     expect(colorOf('sum')).toBe('var(--theme-code-function)')
+    expect(colorOf('size')).toBe('var(--theme-code-property)')
+    expect(colorOf(' = ')).toBe('var(--theme-code-text)')
     expect(colorOf('1')).toBe('var(--theme-code-number)')
     expect(colorOf('a')).toBe('var(--theme-code-string)')
     expect(ts?.find((token) => token.content.includes('note'))).toMatchObject({

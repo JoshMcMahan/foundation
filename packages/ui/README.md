@@ -491,7 +491,8 @@ import { applyTheme, generateTheme, schemeFor, resolveMode } from '@parallelwork
 
 const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches
 const mode = resolveMode('system', prefersDark) // 'light' or 'dark'
-applyTheme(document.documentElement, generateTheme(schemeFor(theme, mode), { code: theme.code }))
+const code = theme.code ? { code: theme.code } : {}
+applyTheme(document.documentElement, generateTheme(schemeFor(theme, mode), code))
 ```
 
 In React, `useColorMode(preference)` follows the device while the preference is
@@ -570,7 +571,8 @@ the same as the components'. Code no scope names takes the theme's
 import type { ThemeRegistration } from 'shiki'
 import { CODE_SCOPES, deriveTheme, schemeFor } from '@parallelworks/ui/theme'
 
-const colors = deriveTheme(schemeFor(theme, mode))
+// The theme's own code palette, as the components get it from `generateTheme`.
+const colors = deriveTheme(schemeFor(theme, mode), theme.code ? { code: theme.code } : {})
 const syntax: ThemeRegistration = {
   name: `code-${mode}`,
   type: mode,

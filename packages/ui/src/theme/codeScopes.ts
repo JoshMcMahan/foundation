@@ -85,4 +85,6 @@ export interface CodeKindScopes {
 }
 
 /** How highlighted code is colored: each kind's TextMate scopes and theme token, in the order a syntax theme lists them. Not `CODE_STYLES`, the code palettes a theme chooses among. */
-export const CODE_SCOPES: readonly CodeKindScopes[] = TABLE
+export const CODE_SCOPES: readonly CodeKindScopes[] = Object.freeze(
+  TABLE.map((entry) => Object.freeze({ ...entry, scopes: Object.freeze([...entry.scopes]) })),
+)
