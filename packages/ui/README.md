@@ -559,6 +559,21 @@ viewer's ANSI colors all read the `--theme-code-*` and `--theme-ansi-*` tokens,
 so they follow the theme without a light or dark switch. Monaco takes only
 hex, so it gets the sRGB colors and redefines its theme when the tokens change.
 
+`CODE_SCOPES` is the table code blocks and diffs are colored with: for each
+kind of code, the TextMate scopes that read as it, the token it's drawn in and
+its font style. A host that highlights code with its own renderer, such as a
+native app running Shiki, builds its syntax theme from it, so its code reads
+the same as the components':
+
+```ts
+import { CODE_SCOPES } from '@parallelworks/ui/theme'
+
+const tokenColors = CODE_SCOPES.map(({ scopes, token, fontStyle }) => ({
+  scope: [...scopes],
+  settings: { foreground: colors[token], fontStyle },
+}))
+```
+
 ### Moving a stored palette to a seed
 
 `fitSeed(colors)` takes the colors a theme stored as tokens (any of them) and
