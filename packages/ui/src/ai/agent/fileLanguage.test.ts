@@ -41,4 +41,10 @@ describe('languageForPath, by whole name and for HPC work', () => {
   it('reads something that isn’t a path as no language', () => {
     expect(languageForPath(123)).toBeNull()
   })
+
+  it('reads a file named as one of Object’s own properties as no language', () => {
+    expect(languageForPath('lib/constructor')).toBeNull()
+    expect(languageForPath('fixtures/__proto__')).toBeNull()
+    expect(languageForPath('a.constructor')).toBeNull()
+  })
 })

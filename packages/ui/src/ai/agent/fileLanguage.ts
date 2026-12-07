@@ -99,9 +99,9 @@ export function languageForPath(path: unknown): string | null {
     return null
   }
   const name = (path.split('/').pop() ?? '').toLowerCase()
-  const named = BY_NAME[name]
-  if (named) {
-    return named
+  // Own keys only: a file named constructor must not read as Object's.
+  if (Object.hasOwn(BY_NAME, name)) {
+    return BY_NAME[name] ?? null
   }
   if (name.startsWith('dockerfile.')) {
     return 'dockerfile'
@@ -110,5 +110,6 @@ export function languageForPath(path: unknown): string | null {
   if (dot <= 0) {
     return null
   }
-  return EXT_LANG[name.slice(dot + 1)] ?? null
+  const extension = name.slice(dot + 1)
+  return Object.hasOwn(EXT_LANG, extension) ? (EXT_LANG[extension] ?? null) : null
 }
