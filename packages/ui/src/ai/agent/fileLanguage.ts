@@ -1,6 +1,6 @@
 // The language an edited file is written in, by its name; it imports nothing, so a host without a DOM reads
 // files' languages as the diffs do.
-const EXT_LANG: Record<string, string> = {
+const EXT_LANG: Readonly<Record<string, string>> = {
   ts: 'typescript',
   tsx: 'tsx',
   mts: 'typescript',
@@ -18,15 +18,24 @@ const EXT_LANG: Record<string, string> = {
   h: 'c',
   cc: 'cpp',
   cpp: 'cpp',
+  cxx: 'cpp',
+  hh: 'cpp',
   hpp: 'cpp',
+  hxx: 'cpp',
+  cu: 'cpp',
+  cuh: 'cpp',
   cs: 'csharp',
   php: 'php',
   swift: 'swift',
   kt: 'kotlin',
+  kts: 'kotlin',
   scala: 'scala',
   sh: 'shellscript',
   bash: 'shellscript',
   zsh: 'shellscript',
+  sbatch: 'shellscript',
+  slurm: 'shellscript',
+  pbs: 'shellscript',
   fish: 'fish',
   ps1: 'powershell',
   sql: 'sql',
@@ -35,6 +44,8 @@ const EXT_LANG: Record<string, string> = {
   yaml: 'yaml',
   yml: 'yaml',
   toml: 'toml',
+  ini: 'ini',
+  cfg: 'ini',
   xml: 'xml',
   html: 'html',
   css: 'css',
@@ -45,6 +56,7 @@ const EXT_LANG: Record<string, string> = {
   vue: 'vue',
   svelte: 'svelte',
   tf: 'terraform',
+  tfvars: 'terraform',
   hcl: 'hcl',
   proto: 'proto',
   graphql: 'graphql',
@@ -56,22 +68,47 @@ const EXT_LANG: Record<string, string> = {
   ex: 'elixir',
   exs: 'elixir',
   zig: 'zig',
+  f90: 'fortran-free-form',
+  f95: 'fortran-free-form',
+  f03: 'fortran-free-form',
+  f08: 'fortran-free-form',
+  f: 'fortran-fixed-form',
+  for: 'fortran-fixed-form',
+  mk: 'make',
+  cmake: 'cmake',
+  diff: 'diff',
+  patch: 'diff',
 }
 
-// Shiki language id for a file path, or null when unknown — null skips
-// coloring rather than guessing.
-export function languageForPath(path: string | undefined): string | null {
-  if (!path) {
+// Files known by their whole name, in lowercase.
+const BY_NAME: Readonly<Record<string, string>> = {
+  dockerfile: 'dockerfile',
+  containerfile: 'dockerfile',
+  makefile: 'make',
+  gnumakefile: 'make',
+  'cmakelists.txt': 'cmake',
+  '.bashrc': 'shellscript',
+  '.bash_profile': 'shellscript',
+  '.zshrc': 'shellscript',
+  '.profile': 'shellscript',
+}
+
+/** The Shiki language a file is written in, by its name; null when it can't tell, which skips coloring rather than guessing. */
+export function languageForPath(path: unknown): string | null {
+  if (typeof path !== 'string') {
     return null
   }
-  const base = path.split('/').pop() ?? ''
-  if (base.toLowerCase() === 'dockerfile') {
+  const name = (path.split('/').pop() ?? '').toLowerCase()
+  const named = BY_NAME[name]
+  if (named) {
+    return named
+  }
+  if (name.startsWith('dockerfile.')) {
     return 'dockerfile'
   }
-  const dot = base.lastIndexOf('.')
+  const dot = name.lastIndexOf('.')
   if (dot <= 0) {
     return null
   }
-  const ext = base.slice(dot + 1).toLowerCase()
-  return EXT_LANG[ext] ?? null
+  return EXT_LANG[name.slice(dot + 1)] ?? null
 }
