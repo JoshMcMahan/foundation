@@ -4,7 +4,7 @@ import type { ChatMessage as Message, MessagePart } from '../types'
 // one another, each a row the list draws and lets go of on its own: a turn of a thousand calls is
 // otherwise one row fifty screens tall, drawn whole to show its last lines.
 export const SLICE_AT = 100
-export const SLICE_PARTS = 50
+export const SLICE_PARTS = 25
 
 const slicesOf = new WeakMap<Message, Message[]>()
 const replies = new WeakMap<Message, Message>()
@@ -78,9 +78,4 @@ export function sliceReplies(messages: Message[]): Message[] {
 /** The reply a slice was cut from, as the host gave it, or the message itself. */
 export function replyOf(message: Message): Message {
   return replies.get(message) ?? message
-}
-
-/** A slice after a long reply's first: a row the list may start or end what it draws at. */
-export function laterSlice(message: Message | undefined): boolean {
-  return !!message && replies.has(message) && replies.get(message)?.id !== message.id
 }
