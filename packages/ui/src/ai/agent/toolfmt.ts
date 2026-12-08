@@ -4,6 +4,7 @@
 import {
   EMOJI_EMOJI_DEFAULT,
   EMOJI_TEXT_DEFAULT,
+  JOIN_CAUSING,
   JOINS_LEFT,
   JOINS_RIGHT,
   TRANSPARENT,
@@ -79,7 +80,7 @@ const HIDDEN: readonly (readonly [number, number])[] = [
   [0x3164, 0x3164],
   [0xfeff, 0xfeff],
   [0xffa0, 0xffa0],
-  [0xfff0, 0xfffb],
+  [0xfff0, 0xfffc],
   [0x1bca0, 0x1bca3],
   [0x1d173, 0x1d17a],
   [0xe0000, 0xe0fff],
@@ -264,10 +265,17 @@ function joinerShows(
   after: number | undefined,
   strict: boolean,
 ): boolean {
-  if (before === undefined) {
+  // A joiner beside another draws nothing more; the one sequence that needs two is taken whole.
+  if (before === undefined || before === 0x200c || before === 0x200d) {
     return false
   }
-  if (within(before, VIRAMAS)) {
+  // Before or after a virama it picks the form of the cluster, and after a Khmer register shifter ZWNJ
+  // keeps the shifter's own shape.
+  if (
+    within(before, VIRAMAS) ||
+    (after !== undefined && within(after, VIRAMAS)) ||
+    (joiner === 0x200c && within(before, KHMER_SHIFTERS))
+  ) {
     return true
   }
   if (joiner === 0x200d) {
@@ -278,13 +286,38 @@ function joinerShows(
       return true
     }
   }
-  if (!strict) {
-    return within(before, JOINING_SCRIPTS) && after !== undefined && within(after, JOINING_SCRIPTS)
+  // Whether the letters on either side would join without the joiner, and whether one of them changes
+  // shape when it does; a tatweel joins but keeps its shape.
+  const leftShapes = letter !== undefined && within(letter, JOINS_LEFT)
+  const rightShapes = after !== undefined && within(after, JOINS_RIGHT)
+  const leftJoins = leftShapes || (letter !== undefined && within(letter, JOIN_CAUSING))
+  const rightJoins = rightShapes || (after !== undefined && within(after, JOIN_CAUSING))
+  const shapes =
+    (leftShapes || rightShapes) &&
+    (joiner === 0x200c ? leftJoins && rightJoins : leftJoins !== rightJoins)
+  if (strict) {
+    return shapes
   }
-  const joinsAfter = letter !== undefined && within(letter, JOINS_LEFT)
-  const joinsBefore = after !== undefined && within(after, JOINS_RIGHT)
-  return joiner === 0x200c ? joinsAfter && joinsBefore : joinsAfter !== joinsBefore
+  return (
+    shapes ||
+    (within(before, JOINING_SCRIPTS) && after !== undefined && within(after, JOINING_SCRIPTS))
+  )
 }
+
+// ZWJ ZWNJ ZWJ between two letters that would join keeps their joined forms but breaks the ligature
+// between them, Unicode's way to write a word without one, so the three are kept together.
+function ligatureBreak(points: readonly number[], i: number, letter: number | undefined): boolean {
+  return (
+    points[i] === 0x200d &&
+    points[i + 1] === 0x200c &&
+    points[i + 2] === 0x200d &&
+    letter !== undefined &&
+    within(letter, JOINS_LEFT) &&
+    within(points[i + 3] ?? 0, JOINS_RIGHT)
+  )
+}
+
+const KHMER_SHIFTERS: readonly (readonly [number, number])[] = [[0x17c9, 0x17ca]]
 
 // Tag characters spell nothing a person sees. The three subdivision flags Unicode recommends for
 // general use are the only ones emoji fonts draw, so only they are kept; any other tags after a black
@@ -397,6 +430,10 @@ export function shownParts(
         keep(point)
       }
       i += flag - 1
+    } else if (ligatureBreak(points, i, letter)) {
+      run += '\u200d\u200c\u200d'
+      before = 0x200d
+      i += 2
     } else if (c === 0x200c || c === 0x200d) {
       if (joinerShows(c, before, letter, after, strict)) {
         keep(c)

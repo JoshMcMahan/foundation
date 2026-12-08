@@ -312,6 +312,28 @@ describe('sanitize', () => {
     expect(hiddenCount(char(0x915, 0x200c, 0x916))).toBe(0)
     expect(hiddenCount(char(0x1000, 0x1039, 0x200d, 0x1000))).toBe(0)
   })
+  it('keeps the joiners that shape a cluster or a cursive word, and marks one that draws nothing more', () => {
+    const strict = { strict: true }
+    for (const kept of [
+      char(0x9b0, 0x200d, 0x9cd, 0x9af),
+      char(0xd9a, 0x200d, 0xdca, 0xdc0),
+      char(0x1794, 0x17c9, 0x200c, 0x17bb),
+      char(0x644, 0x200d, 0x200c, 0x200d, 0x627),
+      char(0x2764, 0x200d, 0x1f525),
+    ]) {
+      expect(hiddenCount(kept, strict), kept).toBe(0)
+    }
+    // A second joiner draws nothing more than the first.
+    expect(hiddenCount(char(0x628, 0x200d, 0x200d, 0x628), strict)).toBe(1)
+    // A tatweel joins without changing shape, so a ZWJ beside it changes nothing.
+    expect(hiddenCount(char(0x640, 0x200d), strict)).toBe(1)
+    expect(hiddenCount(char(0x628, 0x200d, 0x640), strict)).toBe(1)
+    // Rows keep a ZWJ at a cursive word's edge, as approvals do.
+    expect(hiddenCount(char(0x647, 0x200d, 0x20, 0x634))).toBe(0)
+  })
+  it('marks the object replacement character, which can draw as a space', () => {
+    expect(sanitizeLabel(`rm a${char(0xfffc)}b`)).toBe('rm a◆b')
+  })
   it('judges a joiner or selector by the neighbors shown, so one beside a mark is marked too', () => {
     expect(hiddenCount(`a${char(0x61c, 0x200d, 0x61c)}b`)).toBe(3)
     expect(hiddenCount(`a${char(0xfe0f, 0x200d, 0x1f600)}`, { strict: true })).toBe(2)

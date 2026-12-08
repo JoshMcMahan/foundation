@@ -467,6 +467,40 @@ describe('approval parts', () => {
     expect(document.body.textContent).not.toContain(rlo)
   })
 
+  it("keeps a right-to-left word's edge joiner inside its isolate, where it still shapes the letter", () => {
+    renderParts([{ kind: 'approval', id: 'z1', approvalKind: 'confirm', command: `mv ب‍ x` }], {
+      onApprovalAnswer: vi.fn(),
+    })
+    expect(document.querySelector('pre bdi[dir="rtl"]')?.textContent).toBe('ب‍')
+  })
+
+  it("marks a preview's hidden characters, written out or as character references, and its pane's label", () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'p1',
+          approvalKind: 'ask',
+          questions: [
+            {
+              question: 'Which file?',
+              header: 'File',
+              options: [
+                { label: `report${rlo}fdp.exe`, preview: '```\n&#x202E;gpj.exe\n```' },
+                { label: 'notes.txt', preview: `cat ./${rlo}atad` },
+              ],
+            },
+          ],
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(document.body.innerHTML).not.toContain(rlo)
+    expect(document.body.innerHTML).toContain('&amp;#x202E;gpj.exe')
+    expect(screen.getAllByTitle('Text direction control U+202E').length).toBeGreaterThanOrEqual(3)
+  })
+
   it('marks hidden characters in a notice, and tints the marks it already carries', () => {
     renderParts([{ kind: 'notice', text: `! echo ${String.fromCodePoint(0x202e)}olleh ◆◆` }])
     expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()

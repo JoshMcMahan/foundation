@@ -669,7 +669,8 @@ export const HiddenCharactersAcrossTheTranscript: StoryObj = {
   },
 }
 
-// A question and its options with a hidden character each, marked and named as a confirm's are.
+// Questions, options, previews (written out or as a character reference) and a tab's header with hidden
+// characters, marked and named as a confirm's are.
 export const AskWithHiddenCharacters: StoryObj = {
   render: () => {
     const rlo = String.fromCodePoint(0x202e)
@@ -686,9 +687,18 @@ export const AskWithHiddenCharacters: StoryObj = {
                   question: `Delete ./${rlo}atad before the run?`,
                   header: 'Cleanup',
                   options: [
-                    { label: `Delete ./${rlo}atad`, description: 'Frees the space the run needs.' },
-                    { label: 'Keep it' },
+                    {
+                      label: `Delete ./${rlo}atad`,
+                      description: 'Frees the space the run needs.',
+                      preview: `rm -rf ./${rlo}atad`,
+                    },
+                    { label: 'Keep it', preview: '```\n&#x202E;atad stays\n```' },
                   ],
+                },
+                {
+                  question: 'Which branch?',
+                  header: `Bra${rlo}nch`,
+                  options: [{ label: 'main' }, { label: 'canary' }],
                 },
               ],
             },
@@ -700,7 +710,8 @@ export const AskWithHiddenCharacters: StoryObj = {
   },
 }
 
-// Answered approvals keep their marks: a confirm's answer and an ask's question and the option picked.
+// Answered approvals keep their marks: a confirm's answer, and an ask's question, the option picked and
+// the notes given with it.
 export const AnsweredWithHiddenCharacters: StoryObj = {
   render: () => {
     const rlo = String.fromCodePoint(0x202e)
@@ -728,7 +739,7 @@ export const AnsweredWithHiddenCharacters: StoryObj = {
                   options: [{ label: `Delete ./${rlo}atad` }, { label: 'Keep it' }],
                 },
               ],
-              answers: [{ picked: [`Delete ./${rlo}atad`] }],
+              answers: [{ picked: [`Delete ./${rlo}atad`], notes: `after the ${rlo}pukcab` }],
             },
           ],
         })}

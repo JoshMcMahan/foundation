@@ -89,9 +89,11 @@ function answerOf(question: ApprovalQuestion, given: Given | undefined): Approva
 
 // Read as markdown only when it fences its own code.
 function PreviewText({ preview }: { preview: string }) {
-  // Markdown would draw a hidden character as it is, so a preview with one shows as text, marked.
+  // Markdown would draw a hidden character as it is, written out or as a character reference, so a
+  // preview with either shows as text, marked.
   if (
     /^ {0,3}`{3,}[^`]*$/m.test(preview) &&
+    !CHARACTER_REFERENCE.test(preview) &&
     hiddenCount(preview, { multiline: true, strict: true }) === 0
   ) {
     return <Markdown>{preview}</Markdown>
@@ -102,6 +104,8 @@ function PreviewText({ preview }: { preview: string }) {
     </pre>
   )
 }
+
+const CHARACTER_REFERENCE = /&(#x?[0-9a-f]+|[a-z][a-z0-9]*);/i
 
 // A pointer passing over the options doesn't flash each preview.
 const previewHoverDelay = 150
@@ -561,7 +565,7 @@ function PreviewPane({
   const t = strings.agentTranscript
   return (
     <section
-      aria-label={t.previewOf(label)}
+      aria-label={t.previewOf(sanitizeLabel(label, { strict: true }))}
       aria-hidden={shown ? undefined : true}
       inert={!shown}
       className={cx(
@@ -570,7 +574,7 @@ function PreviewPane({
       )}
     >
       <div aria-hidden="true" className="font-medium">
-        {label}
+        <ShownText text={label} strict />
       </div>
       {hasPreview(preview) ? (
         <PreviewText preview={preview} />

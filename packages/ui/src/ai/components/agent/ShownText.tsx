@@ -60,7 +60,11 @@ function nameOf(part: HiddenPart, t: TranscriptStrings): string {
 // A right-to-left word: its letters, with the joiners and marks inside it.
 const RTL =
   '\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufefc\\u{10800}-\\u{10fff}\\u{1e800}-\\u{1efff}'
-const RIGHT_TO_LEFT = new RegExp(`[${RTL}](?:[${RTL}\\p{M}\\u200c\\u200d]*[${RTL}])?`, 'gu')
+// A joiner at a word's edge goes inside it too, where it still shapes the letter beside it.
+const RIGHT_TO_LEFT = new RegExp(
+  `[\\u200c\\u200d]?[${RTL}](?:[${RTL}\\p{M}\\u200c\\u200d]*[${RTL}])?[\\p{M}\\u200c\\u200d]*`,
+  'gu',
+)
 
 // Under a forced run order a right-to-left word would draw backwards, so each word is isolated to read
 // as written. Words stay in the order they run, as arguments do: a phrase of several words reads in that

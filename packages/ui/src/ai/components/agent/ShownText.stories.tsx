@@ -22,10 +22,11 @@ type ShownArgs = {
 
 // A command a model could write: a right-to-left override reverses a word, a zero-width space splits
 // another, a run of tag characters spells text no one sees, a lone carriage return hides a second
-// command, and a Hebrew word stays readable when the run order is forced.
+// command, a no-break space joins two arguments, and Hebrew words stay readable when the run order is
+// forced.
 export const Command: StoryObj<ShownArgs> = {
   args: {
-    text: `echo ${char(0x202e)}olleh${char(0x202c)} wor${char(0x200b)}ld ${char(0xe0041, 0xe0042, 0xe0043)} -m "אבג דהו"\rrm -rf ~`,
+    text: `echo ${char(0x202e)}olleh${char(0x202c)} wor${char(0x200b)}ld ${char(0xe0041, 0xe0042, 0xe0043)} -m "אבג דהו" a${char(0xa0)}b\rrm -rf ~`,
     multiline: true,
     strict: true,
     runOrder: true,
