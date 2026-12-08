@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { HiddenKind } from './agent/toolfmt'
 import { countOf, defaultToolStrings, type ToolStrings } from './agent/toolStrings'
 
 // English defaults for the package's user-facing strings. Hosts localize by
@@ -372,8 +373,9 @@ export interface ChatStrings {
     hiddenMark: string
     /** Names marks in a row in text that only keeps where hidden characters were. */
     hiddenMarks: (count: number) => string
-    /** Names a run of hidden characters side by side, by the first and last code point. */
-    hiddenRun: (count: number, first: string, last: string) => string
+    /** Names a run of hidden characters side by side: how many, the most telling kind among them, and
+     *  the distinct code points, listed. */
+    hiddenRun: (count: number, kind: HiddenKind, codePoints: string) => string
     /** A call only the person who asked for it may answer. */
     approvalWaitingOn: (name: string) => string
     /** Names the field for the reason a request is denied. */
@@ -763,7 +765,12 @@ export const defaultChatStrings: ChatStrings = {
     hiddenControl: (codePoint) => `Control character ${codePoint}`,
     hiddenMark: 'Hidden character',
     hiddenMarks: (count) => `${count} hidden characters`,
-    hiddenRun: (count, first, last) => `${count} hidden characters, ${first} to ${last}`,
+    hiddenRun: (count, kind, codePoints) =>
+      kind === 'direction'
+        ? `${count} hidden characters, with a text direction control: ${codePoints}`
+        : kind === 'control'
+          ? `${count} hidden characters, with a control character: ${codePoints}`
+          : `${count} invisible characters: ${codePoints}`,
     approvalWaitingOn: (name) => `Waiting for ${name} to answer`,
     feedbackLabel: 'Feedback for the agent',
     ownAnswerLabel: 'Your answer',

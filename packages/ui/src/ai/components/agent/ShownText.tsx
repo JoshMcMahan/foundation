@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import {
   codePointLabel,
   HIDDEN_MARK,
+  type HiddenKind,
   type HiddenPart,
   type ShownOptions,
   shownParts,
@@ -30,6 +31,20 @@ function Marks({ count, name }: { count: number; name: string }) {
   )
 }
 
+// A run is named by the most telling kind in it, so a direction control among invisible characters is
+// still heard, and by the distinct code points it holds, the first few of them.
+const KIND_WEIGHT: Record<HiddenKind, number> = { direction: 2, control: 1, invisible: 0 }
+
+function runName(run: HiddenPart[], t: TranscriptStrings): string {
+  const kind = run.reduce<HiddenKind>(
+    (worst, part) => (KIND_WEIGHT[part.kind] > KIND_WEIGHT[worst] ? part.kind : worst),
+    'invisible',
+  )
+  const codes = [...new Set(run.map((part) => codePointLabel(part.codePoint)))]
+  const listed = codes.length > 4 ? [...codes.slice(0, 4), '…'] : codes
+  return t.hiddenRun(run.length, kind, listed.join(', '))
+}
+
 function nameOf(part: HiddenPart, t: TranscriptStrings): string {
   const code = codePointLabel(part.codePoint)
   return part.kind === 'direction'
@@ -39,8 +54,11 @@ function nameOf(part: HiddenPart, t: TranscriptStrings): string {
       : t.hiddenInvisible(code)
 }
 
-// Hebrew, Arabic, Syriac, Thaana, N'Ko and the other right-to-left scripts, with their presentation forms.
-const RIGHT_TO_LEFT = /[֐-ࣿיִ-﷿ﹰ-ﻼ\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]+/gu
+// Right-to-left letters, with a phrase's spaces, joiners and marks between them, so a phrase isolates as
+// one run and its words keep their order.
+const RTL =
+  '\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufefc\\u{10800}-\\u{10fff}\\u{1e800}-\\u{1efff}'
+const RIGHT_TO_LEFT = new RegExp(`[${RTL}](?:[${RTL}\\p{M}\\u200c\\u200d ]*[${RTL}])?`, 'gu')
 
 // Under a forced run order a right-to-left word would draw backwards, so each run of right-to-left
 // letters is isolated to read as written, while the text around it keeps the order it runs in.
@@ -111,12 +129,8 @@ export function ShownText({
   let offset = 0
   const flush = () => {
     const first = run[0]
-    const last = run.at(-1)
-    if (first && last) {
-      const name =
-        run.length === 1
-          ? nameOf(first, t)
-          : t.hiddenRun(run.length, codePointLabel(first.codePoint), codePointLabel(last.codePoint))
+    if (first) {
+      const name = run.length === 1 ? nameOf(first, t) : runName(run, t)
       out.push(<Marks key={offset} count={run.length} name={name} />)
       offset += run.length
       run = []

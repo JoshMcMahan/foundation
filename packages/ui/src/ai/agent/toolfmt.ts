@@ -53,7 +53,8 @@ export function clip(s: string, max: number): string {
 // Characters that show nothing yet change what text around them seems to say: bidi controls, which
 // can reorder a command so it reads as another, and invisible characters, which make two different
 // strings look the same. Each is shown as a mark in its place, so what a person approves is what runs.
-// The joiners U+200C and U+200D stay, since emoji and several scripts need them.
+// Unassigned code points Unicode reserves as ignorable are in too, since renderers draw them as nothing.
+// The joiners U+200C and U+200D and the variation selectors are kept only where they join or select.
 const HIDDEN: readonly (readonly [number, number])[] = [
   [0x00ad, 0x00ad],
   [0x034f, 0x034f],
@@ -68,10 +69,10 @@ const HIDDEN: readonly (readonly [number, number])[] = [
   [0x3164, 0x3164],
   [0xfeff, 0xfeff],
   [0xffa0, 0xffa0],
-  [0xfff9, 0xfffb],
+  [0xfff0, 0xfffb],
   [0x1bca0, 0x1bca3],
   [0x1d173, 0x1d17a],
-  [0xe0000, 0xe007f],
+  [0xe0000, 0xe0fff],
 ]
 
 // A person is told these reorder the text around them, which a plain invisible character doesn't.
@@ -93,8 +94,8 @@ const MONGOLIAN_SELECTORS: readonly (readonly [number, number])[] = [
   [0x180f, 0x180f],
 ]
 
-// Keycap bases, the copyright and registered signs, and the symbol and pictograph blocks emoji come
-// from; text letters, spaces and joiners are left out.
+// Emoji take a selector after keycap bases, the copyright and registered signs, and the symbol and
+// pictograph blocks; text letters, spaces and joiners don't, so a selector there could only hide data.
 const EMOJI_BASES: readonly (readonly [number, number])[] = [
   [0x23, 0x23],
   [0x2a, 0x2a],
@@ -124,19 +125,30 @@ const IDEOGRAPHS: readonly (readonly [number, number])[] = [
   [0x3400, 0x4dbf],
   [0x4e00, 0x9fff],
   [0xf900, 0xfaff],
-  [0x20000, 0x323af],
+  [0x20000, 0x3347f],
 ]
 
-// Where the standardized variation sequences are: Myanmar, mathematical operators, CJK, Phags-pa,
-// Manichaean and Egyptian hieroglyphs.
+// The blocks Unicode's standardized variation sequences start in, so a row of ordinary text with one of
+// those variants isn't marked: digits, quotation marks, letterlike and math symbols, CJK punctuation,
+// strokes and ideographs, Myanmar, Phags-pa, fullwidth forms, Manichaean, Egyptian hieroglyphs and
+// mathematical letters.
 const STANDARD_BASES: readonly (readonly [number, number])[] = [
+  [0x30, 0x30],
   [0x1000, 0x109f],
+  [0x2018, 0x201d],
+  [0x2100, 0x214f],
   [0x2200, 0x22ff],
   [0x2a00, 0x2aff],
+  [0x3000, 0x303f],
+  [0x31c0, 0x31ef],
   ...IDEOGRAPHS,
   [0xa840, 0xa877],
+  [0xa9e0, 0xa9ff],
+  [0xaa60, 0xaa7f],
+  [0xff00, 0xffef],
   [0x10ac0, 0x10aff],
-  [0x13000, 0x1342f],
+  [0x13000, 0x1345f],
+  [0x1d400, 0x1d7ff],
 ]
 
 const MONGOLIAN: readonly (readonly [number, number])[] = [
@@ -145,13 +157,18 @@ const MONGOLIAN: readonly (readonly [number, number])[] = [
   [0x11660, 0x1167f],
 ]
 
-// Whether a variation selector after a character picks one of its variants.
-function selectsVariant(selector: number, before: number | undefined): boolean {
+// A selector that picks a variant, after a character that has one. In text a person approves, only an
+// emoji's selector counts: one other selector after each ideograph or symbol can still carry a payload,
+// and they rarely belong in a command, so there they are all marked.
+function selectsVariant(selector: number, before: number | undefined, strict: boolean): boolean {
   if (before === undefined) {
     return false
   }
   if (within(selector, EMOJI_SELECTORS)) {
     return within(before, EMOJI_BASES)
+  }
+  if (strict) {
+    return false
   }
   if (within(selector, STANDARD_SELECTORS)) {
     return within(before, STANDARD_BASES)
@@ -160,6 +177,32 @@ function selectsVariant(selector: number, before: number | undefined): boolean {
     return within(before, IDEOGRAPHS)
   }
   return within(before, MONGOLIAN)
+}
+
+// The joiners shape the characters on either side: ZWJ between emoji, and either joiner between letters
+// of the scripts that use them, Arabic, Syriac, the Indic scripts and Mongolian. Anywhere else a joiner
+// draws nothing, so two different strings would look the same, and it is marked.
+const JOINING_SCRIPTS: readonly (readonly [number, number])[] = [
+  [0x0600, 0x08ff],
+  [0x0900, 0x0dff],
+  [0x1800, 0x18af],
+  [0xfb50, 0xfdff],
+  [0xfe70, 0xfeff],
+]
+
+function isPictograph(c: number | undefined): boolean {
+  return c !== undefined && c >= 0x80 && within(c, EMOJI_BASES)
+}
+
+function joins(joiner: number, before: number | undefined, after: number | undefined): boolean {
+  if (before === undefined || after === undefined) {
+    return false
+  }
+  if (within(before, JOINING_SCRIPTS) && within(after, JOINING_SCRIPTS)) {
+    return true
+  }
+  // An emoji before a ZWJ may end in its presentation selector or a skin tone.
+  return joiner === 0x200d && (isPictograph(before) || before === 0xfe0f) && isPictograph(after)
 }
 
 const SELECTORS: readonly (readonly [number, number])[] = [
@@ -178,7 +221,6 @@ const SUBDIVISION_FLAGS = ['gbeng', 'gbsct', 'gbwls'].map((tag) => [
   0xe007f,
 ])
 
-// How long the subdivision flag starting at i is, or 0 when none does.
 function flagLength(points: readonly number[], i: number): number {
   const flag = SUBDIVISION_FLAGS.find((f) => f.every((c, k) => points[i + k] === c))
   return flag?.length ?? 0
@@ -253,8 +295,14 @@ export function shownParts(
     } else if (flag > 0) {
       run += String.fromCodePoint(...points.slice(i, i + flag))
       i += flag - 1
+    } else if (c === 0x200c || c === 0x200d) {
+      if (joins(c, points[i - 1], points[i + 1])) {
+        run += String.fromCodePoint(c)
+      } else {
+        mark(c, 'invisible')
+      }
     } else if (within(c, SELECTORS)) {
-      if (selectsVariant(c, i > 0 ? points[i - 1] : undefined)) {
+      if (selectsVariant(c, points[i - 1], controls)) {
         run += String.fromCodePoint(c)
       } else {
         mark(c, 'invisible')
@@ -903,9 +951,7 @@ const ACTIVE_CLAUSES: Record<
 
 // Server names cannot contain "__", so the first one ends the server.
 function toolServer(name: string): string {
-  return name.startsWith('mcp__')
-    ? sanitizeLabel(name.slice('mcp__'.length).split('__')[0] ?? '')
-    : ''
+  return name.startsWith('mcp__') ? (name.slice('mcp__'.length).split('__')[0] ?? '') : ''
 }
 
 // ["searching for 7 patterns", "calling linear 2 times"]: rollupClauses in the tense of a run
@@ -918,9 +964,11 @@ export function runClauses(
   const clauses = new Map<string, { category: number; server: string; count: number }>()
   for (const name of names) {
     const category = ROLLUP_CATEGORIES.findIndex(([matches]) => matches(name))
+    // Grouped by the server's own name, so two servers whose names only look alike stay apart, and shown
+    // as safely as the model's text.
     const server = toolServer(name)
     const key = `${category}:${server}`
-    const clause = clauses.get(key) ?? { category, server, count: 0 }
+    const clause = clauses.get(key) ?? { category, server: sanitizeLabel(server), count: 0 }
     clauses.set(key, { ...clause, count: clause.count + 1 })
   }
   return [...clauses.values()]

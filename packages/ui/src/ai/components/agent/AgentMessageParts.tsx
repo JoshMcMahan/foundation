@@ -42,7 +42,6 @@ import {
   rollupClauses,
   runClauses,
   runningCallLabel,
-  sanitizeLabel,
   shownResult,
   summarizeToolArgs,
   toolHeaderFor,
@@ -535,7 +534,7 @@ const ToolCallBody = memo(function ToolCallBody({
             ) : (
               <span className="font-mono text-[13px] leading-5 min-w-0 truncate">
                 <span className="font-semibold">
-                  <MarkedText text={sanitizeLabel(header.label)} />
+                  <MarkedText text={header.label} />
                 </span>
                 {argSummary && (
                   <span className="theme-muted-text">
@@ -553,7 +552,7 @@ const ToolCallBody = memo(function ToolCallBody({
           <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
             {presentation && (
               <span className="font-semibold">
-                <MarkedText text={sanitizeLabel(header.label)} />{' '}
+                <MarkedText text={header.label} />{' '}
               </span>
             )}
             <MarkedText text={fullToolArgs(header.arg, part.args)} />
@@ -1077,7 +1076,11 @@ function TodoSnapshotBlock({ part }: { part: TodoSnapshotPart }) {
                   : t.todoPending}
             </span>
             <span>
-              {todo.status === 'in_progress' && todo.activeForm ? todo.activeForm : todo.content}
+              <ShownText
+                text={
+                  todo.status === 'in_progress' && todo.activeForm ? todo.activeForm : todo.content
+                }
+              />
             </span>
           </li>
         ))}
@@ -1137,7 +1140,7 @@ function NoticeBlock({ part }: { part: NoticePart }) {
       )}
       data-testid={`${part.kind}-part`}
     >
-      {part.text}
+      <ShownText text={part.text} multiline marked />
     </div>
   )
 }

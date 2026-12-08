@@ -663,6 +663,74 @@ export const HiddenCharactersAcrossTheTranscript: StoryObj = {
   },
 }
 
+// A question and its options with a hidden character each, marked and named as a confirm's are.
+export const AskWithHiddenCharacters: StoryObj = {
+  render: () => {
+    const rlo = String.fromCodePoint(0x202e)
+    const ask = makeApprovalPart({ kind: 'ask' })
+    return (
+      <AgentMessageParts
+        message={makeMessage({
+          content: null,
+          parts: [
+            {
+              ...ask,
+              questions: [
+                {
+                  question: `Delete ./${rlo}atad before the run?`,
+                  header: 'Cleanup',
+                  options: [
+                    { label: `Delete ./${rlo}atad`, description: 'Frees the space the run needs.' },
+                    { label: 'Keep it' },
+                  ],
+                },
+              ],
+            },
+          ],
+        })}
+        onApprovalAnswer={logAnswer}
+      />
+    )
+  },
+}
+
+// Answered approvals keep their marks: a confirm's answer and an ask's question and the option picked.
+export const AnsweredWithHiddenCharacters: StoryObj = {
+  render: () => {
+    const rlo = String.fromCodePoint(0x202e)
+    return (
+      <AgentMessageParts
+        message={makeMessage({
+          content: null,
+          parts: [
+            {
+              kind: 'approval',
+              id: 'answered-confirm',
+              approvalKind: 'confirm',
+              resolved: true,
+              answer: `Allowed ./${rlo}atad`,
+            },
+            {
+              kind: 'approval',
+              id: 'answered-ask',
+              approvalKind: 'ask',
+              resolved: true,
+              questions: [
+                {
+                  question: `Delete ./${rlo}atad?`,
+                  header: 'Cleanup',
+                  options: [{ label: `Delete ./${rlo}atad` }, { label: 'Keep it' }],
+                },
+              ],
+              answers: [{ picked: [`Delete ./${rlo}atad`] }],
+            },
+          ],
+        })}
+      />
+    )
+  },
+}
+
 // A path confirm whose directory button hides a character: the one mark there is the one the warning counts.
 export const ApprovalWithAHiddenDirectory: StoryObj = {
   render: () => (

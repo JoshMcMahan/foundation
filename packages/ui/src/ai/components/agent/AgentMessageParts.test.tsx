@@ -347,7 +347,7 @@ describe('approval parts', () => {
           id: 'r1',
           approvalKind: 'confirm',
           toolName: `mcp__x__to${String.fromCodePoint(0x202e)}ol`,
-          command: `git commit -m "שלום" ${tags}`,
+          command: `git commit -m "אבג דהו" ${tags}`,
         },
       ],
       { onApprovalAnswer: vi.fn() },
@@ -357,9 +357,13 @@ describe('approval parts', () => {
         '7 hidden characters are marked. They can make this read as something else.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByTitle('6 hidden characters, U+E0041 to U+E0046')).toHaveTextContent('◆◆◆◆◆◆')
+    expect(
+      screen.getByTitle('6 invisible characters: U+E0041, U+E0042, U+E0043, U+E0044, \u2026'),
+    ).toHaveTextContent('◆◆◆◆◆◆')
     const command = document.querySelector('pre')
-    expect(command?.querySelector('bdi[dir="rtl"]')).toHaveTextContent('שלום')
+    // A phrase is one isolated run, so its words keep their order.
+    expect(command?.querySelectorAll('bdi[dir="rtl"]')).toHaveLength(1)
+    expect(command?.querySelector('bdi[dir="rtl"]')).toHaveTextContent('אבג דהו')
     // A copy takes the marks, not the names a screen reader hears.
     for (const name of document.querySelectorAll('.sr-only')) {
       expect(name).toHaveClass('select-none')
@@ -422,6 +426,44 @@ describe('approval parts', () => {
       },
     ])
     expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain(rlo)
+  })
+
+  it('names a run by its most telling kind and its distinct code points', () => {
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'k1',
+          approvalKind: 'confirm',
+          command: `a${String.fromCodePoint(0x202e, 0x200b)}b${String.fromCodePoint(0x200b, 0x200b)}c`,
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(
+      screen.getByTitle('2 hidden characters, with a text direction control: U+202E, U+200B'),
+    ).toBeInTheDocument()
+    expect(screen.getByTitle('2 invisible characters: U+200B')).toBeInTheDocument()
+  })
+
+  it('marks hidden characters in a to-do list, a warning, and an answered question and its reply', () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts([
+      { kind: 'todo_snapshot', todos: [{ content: `Delete ./${rlo}atad`, status: 'pending' }] },
+      { kind: 'warning', text: `Skipped ./${rlo}atad` },
+      {
+        kind: 'approval',
+        id: 'asked',
+        approvalKind: 'ask',
+        resolved: true,
+        questions: [
+          { question: `Delete ./${rlo}atad?`, header: 'Delete', options: [{ label: `Y${rlo}es` }] },
+        ],
+        answers: [{ picked: [`Y${rlo}es`] }],
+      },
+    ])
+    expect(screen.getAllByTitle('Text direction control U+202E').length).toBeGreaterThanOrEqual(4)
     expect(document.body.textContent).not.toContain(rlo)
   })
 

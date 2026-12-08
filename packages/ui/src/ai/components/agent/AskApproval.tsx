@@ -625,7 +625,9 @@ function AskReply({ answer }: { answer: ApprovalQuestionAnswer }) {
     >
       <span className="sr-only">{t.answered}: </span>
       {given ? (
-        <span className="block">{given}</span>
+        <span className="block">
+          <ShownText text={given} multiline controls />
+        </span>
       ) : (
         <span className="block italic">{t.notesOnly}</span>
       )}
@@ -652,7 +654,9 @@ export function AskAnswered({ part }: { part: ApprovalPart }) {
         const answer = answers?.[i]
         return (
           <div key={q.question} className="space-y-1.5">
-            <div className="text-sm theme-text">{q.question}</div>
+            <div className="text-sm theme-text">
+              <ShownText text={q.question} multiline controls />
+            </div>
             {answers &&
               (answer && hasAnswer(answer) ? (
                 <AskReply answer={answer} />
