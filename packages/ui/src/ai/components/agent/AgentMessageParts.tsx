@@ -633,7 +633,7 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
         <span>{decisionLabel(decision, strings.agentTranscript)}</span>
         {decision.note && (
           <span className="min-w-0 max-w-full truncate">
-            (<ShownText text={decision.note} controls />)
+            (<ShownText text={decision.note} strict />)
           </span>
         )}
         {decision.at && (
@@ -652,13 +652,13 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
             className={cx('min-w-0 truncate font-mono', runOrder)}
             data-testid="decision-action"
           >
-            <ShownText text={decision.action} controls runOrder />
+            <ShownText text={decision.action} strict runOrder />
           </span>
         </div>
       )}
       {showReason && decision.reason && (
         <p className="mt-0.5 whitespace-pre-wrap pl-5">
-          <ShownText text={decision.reason} multiline controls />
+          <ShownText text={decision.reason} multiline strict />
         </p>
       )}
     </div>
@@ -820,10 +820,10 @@ function ConfirmApproval({
   // Counts only the marks on screen, the heading's too, so the warning never points at one that isn't
   // there or leaves one out.
   const hidden =
-    hiddenCount(part.header ?? part.toolName ?? '', { controls: true }) +
-    hiddenCount(part.command ?? '', { multiline: true, controls: true }) +
-    hiddenCount(part.reason ?? '', { multiline: true, controls: true }) +
-    (directoryShown ? hiddenCount(part.allowDirectoryLabel ?? '', { controls: true }) : 0)
+    hiddenCount(part.header ?? part.toolName ?? '', { strict: true }) +
+    hiddenCount(part.command ?? '', { multiline: true, strict: true }) +
+    hiddenCount(part.reason ?? '', { multiline: true, strict: true }) +
+    (directoryShown ? hiddenCount(part.allowDirectoryLabel ?? '', { strict: true }) : 0)
   const describedBy = hidden > 0 ? warningId : undefined
   return (
     <>
@@ -840,12 +840,12 @@ function ConfirmApproval({
             runOrder,
           )}
         >
-          <ShownText text={part.command} multiline controls runOrder />
+          <ShownText text={part.command} multiline strict runOrder />
         </pre>
       )}
       {part.reason && (
         <div className="text-xs theme-muted-text">
-          <ShownText text={part.reason} multiline controls />
+          <ShownText text={part.reason} multiline strict />
         </div>
       )}
       {expired ? (
@@ -878,7 +878,7 @@ function ConfirmApproval({
               {/* One flex item, so the button's gap doesn't open spaces around a mark. */}
               <span>
                 {part.allowDirectoryLabel ? (
-                  <ShownText text={part.allowDirectoryLabel} controls />
+                  <ShownText text={part.allowDirectoryLabel} strict />
                 ) : (
                   t.allowDirectory
                 )}
@@ -972,7 +972,7 @@ export function ApprovalBlock({
             {part.answer && (
               <>
                 {': '}
-                <ShownText text={part.answer} controls />
+                <ShownText text={part.answer} strict />
               </>
             )}
           </span>
@@ -999,7 +999,7 @@ export function ApprovalBlock({
               {part.answer && (
                 <>
                   {': '}
-                  <ShownText text={part.answer} controls />
+                  <ShownText text={part.answer} strict />
                 </>
               )}
             </span>
@@ -1019,7 +1019,7 @@ export function ApprovalBlock({
     >
       {heading && (
         <div id={headingId} className="text-xs font-semibold">
-          <ShownText text={heading} controls />
+          <ShownText text={heading} strict />
         </div>
       )}
       {part.approvalKind === 'confirm' ? (

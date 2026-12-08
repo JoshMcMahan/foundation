@@ -33,16 +33,17 @@ function Marks({ count, name }: { count: number; name: string }) {
 
 // A run is named by the most telling kind in it, so a direction control among invisible characters is
 // still heard, and by the distinct code points it holds, the first few of them.
-const KIND_WEIGHT: Record<HiddenKind, number> = { direction: 2, control: 1, invisible: 0 }
+const KIND_WEIGHT: Record<HiddenKind, number> = { direction: 3, control: 2, space: 1, invisible: 0 }
 
 function runName(run: HiddenPart[], t: TranscriptStrings): string {
   const kind = run.reduce<HiddenKind>(
     (worst, part) => (KIND_WEIGHT[part.kind] > KIND_WEIGHT[worst] ? part.kind : worst),
     'invisible',
   )
-  const codes = [...new Set(run.map((part) => codePointLabel(part.codePoint)))]
-  const listed = codes.length > 4 ? [...codes.slice(0, 4), '…'] : codes
-  return t.hiddenRun(run.length, kind, listed.join(', '))
+  // The most telling come first, so a direction control is listed even in a long run.
+  const ordered = [...run].sort((a, b) => KIND_WEIGHT[b.kind] - KIND_WEIGHT[a.kind])
+  const codes = [...new Set(ordered.map((part) => codePointLabel(part.codePoint)))]
+  return t.hiddenRun(run.length, kind, codes.slice(0, 4), codes.length > 4)
 }
 
 function nameOf(part: HiddenPart, t: TranscriptStrings): string {
@@ -51,17 +52,19 @@ function nameOf(part: HiddenPart, t: TranscriptStrings): string {
     ? t.hiddenDirection(code)
     : part.kind === 'control'
       ? t.hiddenControl(code)
-      : t.hiddenInvisible(code)
+      : part.kind === 'space'
+        ? t.hiddenSpace(code)
+        : t.hiddenInvisible(code)
 }
 
-// Right-to-left letters, with a phrase's spaces, joiners and marks between them, so a phrase isolates as
-// one run and its words keep their order.
+// A right-to-left word: its letters, with the joiners and marks inside it.
 const RTL =
   '\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufefc\\u{10800}-\\u{10fff}\\u{1e800}-\\u{1efff}'
-const RIGHT_TO_LEFT = new RegExp(`[${RTL}](?:[${RTL}\\p{M}\\u200c\\u200d ]*[${RTL}])?`, 'gu')
+const RIGHT_TO_LEFT = new RegExp(`[${RTL}](?:[${RTL}\\p{M}\\u200c\\u200d]*[${RTL}])?`, 'gu')
 
-// Under a forced run order a right-to-left word would draw backwards, so each run of right-to-left
-// letters is isolated to read as written, while the text around it keeps the order it runs in.
+// Under a forced run order a right-to-left word would draw backwards, so each word is isolated to read
+// as written. Words stay in the order they run, as arguments do: a phrase of several words reads in that
+// order rather than right to left, so no argument seems to swap places with another.
 function isolated(text: string, key: number): ReactNode[] {
   const out: ReactNode[] = []
   let last = 0

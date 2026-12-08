@@ -1,6 +1,16 @@
 // The tool-formatting layer of a terminal coding agent. Pure functions over the recorded (name, args,
 // result) triple, so a replayed transcript renders like a live one.
 
+import {
+  EMOJI_EMOJI_DEFAULT,
+  EMOJI_TEXT_DEFAULT,
+  JOINS_LEFT,
+  JOINS_RIGHT,
+  TRANSPARENT,
+  VIRAMAS,
+  ZWJ_AFTER,
+  ZWJ_BEFORE,
+} from './hiddenTables'
 import { defaultToolStrings, type ToolStrings } from './toolStrings'
 
 export interface ToolHeader {
@@ -83,6 +93,18 @@ const DIRECTION: readonly (readonly [number, number])[] = [
   [0x2066, 0x2069],
 ]
 
+// Spaces a shell doesn't split arguments on, drawn like a space or as nothing, so in text a person
+// approves an argument could end where it seems not to.
+const LOOKALIKE_SPACES: readonly (readonly [number, number])[] = [
+  [0x00a0, 0x00a0],
+  [0x1680, 0x1680],
+  [0x2000, 0x200a],
+  [0x202f, 0x202f],
+  [0x205f, 0x205f],
+  [0x2800, 0x2800],
+  [0x3000, 0x3000],
+]
+
 // A variation selector picks how the character before it is drawn, so it shows only after a character
 // that has variants of its kind. Anywhere else it draws nothing and can carry a hidden payload, one
 // selector after each letter, so it is marked.
@@ -93,9 +115,15 @@ const MONGOLIAN_SELECTORS: readonly (readonly [number, number])[] = [
   [0x180b, 0x180d],
   [0x180f, 0x180f],
 ]
+const SELECTORS: readonly (readonly [number, number])[] = [
+  ...EMOJI_SELECTORS,
+  ...STANDARD_SELECTORS,
+  ...IDEOGRAPHIC_SELECTORS,
+  ...MONGOLIAN_SELECTORS,
+]
 
-// Emoji take a selector after keycap bases, the copyright and registered signs, and the symbol and
-// pictograph blocks; text letters, spaces and joiners don't, so a selector there could only hide data.
+// In a row, emoji take a selector after keycap bases, the copyright and registered signs, and the
+// symbol and pictograph blocks; text letters, spaces and joiners don't, so one there could only hide data.
 const EMOJI_BASES: readonly (readonly [number, number])[] = [
   [0x23, 0x23],
   [0x2a, 0x2a],
@@ -118,6 +146,12 @@ const EMOJI_BASES: readonly (readonly [number, number])[] = [
   [0x1f000, 0x1faff],
 ]
 
+const KEYCAP_BASES: readonly (readonly [number, number])[] = [
+  [0x23, 0x23],
+  [0x2a, 0x2a],
+  [0x30, 0x39],
+]
+
 const IDEOGRAPHS: readonly (readonly [number, number])[] = [
   [0x3005, 0x3007],
   [0x3021, 0x3029],
@@ -138,6 +172,7 @@ const STANDARD_BASES: readonly (readonly [number, number])[] = [
   [0x2018, 0x201d],
   [0x2100, 0x214f],
   [0x2200, 0x22ff],
+  [0x2980, 0x29ff],
   [0x2a00, 0x2aff],
   [0x3000, 0x303f],
   [0x31c0, 0x31ef],
@@ -147,8 +182,9 @@ const STANDARD_BASES: readonly (readonly [number, number])[] = [
   [0xaa60, 0xaa7f],
   [0xff00, 0xffef],
   [0x10ac0, 0x10aff],
-  [0x13000, 0x1345f],
+  [0x13000, 0x143ff],
   [0x1d400, 0x1d7ff],
+  [0x1db00, 0x1db1f],
 ]
 
 const MONGOLIAN: readonly (readonly [number, number])[] = [
@@ -157,15 +193,49 @@ const MONGOLIAN: readonly (readonly [number, number])[] = [
   [0x11660, 0x1167f],
 ]
 
-// A selector that picks a variant, after a character that has one. In text a person approves, only an
-// emoji's selector counts: one other selector after each ideograph or symbol can still carry a payload,
-// and they rarely belong in a command, so there they are all marked.
-function selectsVariant(selector: number, before: number | undefined, strict: boolean): boolean {
+// In a row, a joiner between letters of a script that joins is kept, so text in those scripts reads as
+// written: Arabic and the other cursive scripts, and the Brahmic ones.
+const JOINING_SCRIPTS: readonly (readonly [number, number])[] = [
+  [0x0600, 0x08ff],
+  [0x0900, 0x0dff],
+  [0x0f00, 0x0fff],
+  [0x1000, 0x109f],
+  [0x1780, 0x17ff],
+  [0x1800, 0x18af],
+  [0xa840, 0xa87f],
+  [0xa8e0, 0xa8ff],
+  [0xfb50, 0xfdff],
+  [0xfe70, 0xfeff],
+  [0x10ac0, 0x10aff],
+  [0x10b80, 0x10baf],
+  [0x10d00, 0x10d3f],
+  [0x10f30, 0x10f6f],
+  [0x11000, 0x1114f],
+  [0x1e900, 0x1e95f],
+]
+
+// A selector draws something only where Unicode defines a variant. In text a person approves only an
+// emoji selector that changes the drawing is kept, since a redundant one, or one after each ideograph,
+// can still carry data; in a row, one after a character of the right kind is kept.
+function selectorShows(
+  selector: number,
+  before: number | undefined,
+  after: number | undefined,
+  strict: boolean,
+): boolean {
   if (before === undefined) {
     return false
   }
   if (within(selector, EMOJI_SELECTORS)) {
-    return within(before, EMOJI_BASES)
+    if (!strict) {
+      return within(before, EMOJI_BASES)
+    }
+    if (within(before, KEYCAP_BASES)) {
+      return selector === 0xfe0f && after === 0x20e3
+    }
+    return selector === 0xfe0f
+      ? within(before, EMOJI_TEXT_DEFAULT)
+      : within(before, EMOJI_EMOJI_DEFAULT)
   }
   if (strict) {
     return false
@@ -179,38 +249,42 @@ function selectsVariant(selector: number, before: number | undefined, strict: bo
   return within(before, MONGOLIAN)
 }
 
-// The joiners shape the characters on either side: ZWJ between emoji, and either joiner between letters
-// of the scripts that use them, Arabic, Syriac, the Indic scripts and Mongolian. Anywhere else a joiner
-// draws nothing, so two different strings would look the same, and it is marked.
-const JOINING_SCRIPTS: readonly (readonly [number, number])[] = [
-  [0x0600, 0x08ff],
-  [0x0900, 0x0dff],
-  [0x1800, 0x18af],
-  [0xfb50, 0xfdff],
-  [0xfe70, 0xfeff],
-]
-
 function isPictograph(c: number | undefined): boolean {
   return c !== undefined && c >= 0x80 && within(c, EMOJI_BASES)
 }
 
-function joins(joiner: number, before: number | undefined, after: number | undefined): boolean {
-  if (before === undefined || after === undefined) {
+// A joiner draws something only where it changes a shape. After a virama it picks a conjunct, half or
+// explicit form. Between emoji, ZWJ makes one emoji; in text a person approves only between the parts
+// of a recommended sequence. In the cursive scripts, ZWNJ keeps two letters that would join apart, and
+// ZWJ joins a letter on a side it otherwise wouldn't; in a row, any joiner between their letters is kept.
+function joinerShows(
+  joiner: number,
+  before: number | undefined,
+  letter: number | undefined,
+  after: number | undefined,
+  strict: boolean,
+): boolean {
+  if (before === undefined) {
     return false
   }
-  if (within(before, JOINING_SCRIPTS) && within(after, JOINING_SCRIPTS)) {
+  if (within(before, VIRAMAS)) {
     return true
   }
-  // An emoji before a ZWJ may end in its presentation selector or a skin tone.
-  return joiner === 0x200d && (isPictograph(before) || before === 0xfe0f) && isPictograph(after)
+  if (joiner === 0x200d) {
+    const emoji = strict
+      ? within(before, ZWJ_BEFORE) && after !== undefined && within(after, ZWJ_AFTER)
+      : (isPictograph(before) || before === 0xfe0f) && isPictograph(after)
+    if (emoji) {
+      return true
+    }
+  }
+  if (!strict) {
+    return within(before, JOINING_SCRIPTS) && after !== undefined && within(after, JOINING_SCRIPTS)
+  }
+  const joinsAfter = letter !== undefined && within(letter, JOINS_LEFT)
+  const joinsBefore = after !== undefined && within(after, JOINS_RIGHT)
+  return joiner === 0x200c ? joinsAfter && joinsBefore : joinsAfter !== joinsBefore
 }
-
-const SELECTORS: readonly (readonly [number, number])[] = [
-  ...EMOJI_SELECTORS,
-  ...STANDARD_SELECTORS,
-  ...IDEOGRAPHIC_SELECTORS,
-  ...MONGOLIAN_SELECTORS,
-]
 
 // Tag characters spell nothing a person sees. The three subdivision flags Unicode recommends for
 // general use are the only ones emoji fonts draw, so only they are kept; any other tags after a black
@@ -227,11 +301,12 @@ function flagLength(points: readonly number[], i: number): number {
 }
 
 /** Stands in for each hidden character in model-controlled text, where it was. */
-export const HIDDEN_MARK = '\u25c6'
+export const HIDDEN_MARK = '◆'
 
-/** A direction control reorders the text around it, an invisible character shows nothing, and a
- *  control character is one a terminal or interpreter acts on, such as a lone carriage return. */
-export type HiddenKind = 'direction' | 'invisible' | 'control'
+/** A direction control reorders the text around it; a control character is one a terminal or
+ *  interpreter acts on, such as a lone carriage return; a look-alike space is one a shell doesn't
+ *  split on; an invisible character shows nothing. */
+export type HiddenKind = 'direction' | 'control' | 'space' | 'invisible'
 
 /** A hidden character of model-controlled text. */
 export interface HiddenPart {
@@ -245,9 +320,10 @@ export type ShownPart = string | HiddenPart
 export interface ShownOptions {
   /** Keeps newlines for wrapping; otherwise they flatten to spaces. */
   multiline?: boolean
-  /** Marks control characters instead of dropping them, for text a person approves: a lone carriage
-   *  return ends a line for an interpreter, so the code after it would run unseen. */
-  controls?: boolean
+  /** For text a person approves: control characters and look-alike spaces are marked rather than
+   *  passed or dropped, and a joiner or selector is kept only where it changes what is drawn. A lone
+   *  carriage return ends a line for an interpreter, so the code after it would run unseen. */
+  strict?: boolean
 }
 
 function within(c: number, ranges: readonly (readonly [number, number])[]): boolean {
@@ -262,55 +338,81 @@ function isControl(c: number): boolean {
 /** Model-controlled text in the order it runs, with each hidden character in its place. Tabs become
  *  spaces, a carriage return before a newline goes with it, the line and paragraph separators break as
  *  a newline does, and other control characters are dropped, as a terminal would act on them, unless
- *  `controls` marks them all. */
+ *  `strict` marks them. A joiner or selector is judged by its neighbors as shown, so one beside a mark
+ *  is marked too. */
 export function shownParts(
   s: string,
-  { multiline = false, controls = false }: ShownOptions = {},
+  { multiline = false, strict = false }: ShownOptions = {},
 ): ShownPart[] {
   const parts: ShownPart[] = []
   const points = Array.from(s, (ch) => ch.codePointAt(0) ?? 0)
   let run = ''
+  // The code point shown just before, and the last one that isn't a mark joining looks past.
+  let before: number | undefined
+  let letter: number | undefined
+  const keep = (c: number) => {
+    run += String.fromCodePoint(c)
+    before = c
+    if (!within(c, TRANSPARENT)) {
+      letter = c
+    }
+  }
   const mark = (codePoint: number, kind: HiddenKind) => {
     if (run) {
       parts.push(run)
       run = ''
     }
     parts.push({ codePoint, kind })
+    before = undefined
+    letter = undefined
   }
+  const marked = (c: number) =>
+    isControl(c) ||
+    within(c, HIDDEN) ||
+    within(c, SELECTORS) ||
+    c === 0x200c ||
+    c === 0x200d ||
+    (strict && within(c, LOOKALIKE_SPACES))
   for (let i = 0; i < points.length; i++) {
     const c = points[i] ?? 0
+    const next = points[i + 1]
+    const after = next === undefined || marked(next) ? undefined : next
     const flag = c === 0x1f3f4 ? flagLength(points, i) : 0
-    if (c === 0x0a) {
+    if (c === 0x0a || ((c === 0x2028 || c === 0x2029) && !strict)) {
       run += multiline ? '\n' : ' '
+      before = undefined
+      letter = undefined
     } else if (c === 0x09) {
-      run += ' '
-    } else if (c === 0x0d && points[i + 1] === 0x0a) {
+      keep(0x20)
+    } else if (c === 0x0d && next === 0x0a) {
       // The newline after it stands for both.
-    } else if ((c === 0x2028 || c === 0x2029) && !controls) {
-      run += multiline ? '\n' : ' '
     } else if (isControl(c)) {
-      if (controls) {
+      if (strict) {
         mark(c, 'control')
       }
+    } else if (strict && within(c, LOOKALIKE_SPACES)) {
+      mark(c, 'space')
     } else if (flag > 0) {
-      run += String.fromCodePoint(...points.slice(i, i + flag))
+      for (const point of points.slice(i, i + flag)) {
+        keep(point)
+      }
       i += flag - 1
     } else if (c === 0x200c || c === 0x200d) {
-      if (joins(c, points[i - 1], points[i + 1])) {
-        run += String.fromCodePoint(c)
+      if (joinerShows(c, before, letter, after, strict)) {
+        keep(c)
       } else {
         mark(c, 'invisible')
       }
     } else if (within(c, SELECTORS)) {
-      if (selectsVariant(c, points[i - 1], controls)) {
-        run += String.fromCodePoint(c)
+      if (selectorShows(c, before, next, strict)) {
+        keep(c)
       } else {
         mark(c, 'invisible')
       }
     } else if (within(c, HIDDEN)) {
       mark(c, within(c, DIRECTION) ? 'direction' : 'invisible')
     } else {
-      run += String.fromCodePoint(c)
+      keep(c)
     }
   }
   if (run) {
@@ -338,13 +440,16 @@ function joinShown(parts: ShownPart[]): string {
 }
 
 // Model-controlled text made safe for single-line chrome: newlines and tabs flatten to spaces.
-export function sanitizeLabel(s: string): string {
-  return joinShown(shownParts(s))
+export function sanitizeLabel(s: string, { strict = false }: { strict?: boolean } = {}): string {
+  return joinShown(shownParts(s, { strict }))
 }
 
 // Multi-line variant: newlines survive for wrapping.
-export function sanitizePanelText(s: string): string {
-  return joinShown(shownParts(s, { multiline: true }))
+export function sanitizePanelText(
+  s: string,
+  { strict = false }: { strict?: boolean } = {},
+): string {
+  return joinShown(shownParts(s, { multiline: true, strict }))
 }
 
 const ESC = '\u001b'
@@ -968,7 +1073,11 @@ export function runClauses(
     // as safely as the model's text.
     const server = toolServer(name)
     const key = `${category}:${server}`
-    const clause = clauses.get(key) ?? { category, server: sanitizeLabel(server), count: 0 }
+    const clause = clauses.get(key) ?? {
+      category,
+      server: sanitizeLabel(server, { strict: true }),
+      count: 0,
+    }
     clauses.set(key, { ...clause, count: clause.count + 1 })
   }
   return [...clauses.values()]

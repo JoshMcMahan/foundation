@@ -632,8 +632,8 @@ export const ApprovalWithHiddenCharacters: StoryObj = {
   ),
 }
 
-// Hidden characters outside an approval: a reasoning heading, a call's row and a notice each mark theirs,
-// tinted and named for a screen reader.
+// Hidden characters outside an approval: a reasoning heading, a call's row, a notice, a to-do item, a
+// warning and an error each mark theirs, tinted and named for a screen reader.
 export const HiddenCharactersAcrossTheTranscript: StoryObj = {
   render: () => {
     const rlo = String.fromCodePoint(0x202e)
@@ -656,6 +656,12 @@ export const HiddenCharactersAcrossTheTranscript: StoryObj = {
               result: 'hello',
             },
             { kind: 'notice', text: `! ls ./${rlo}atad${pdf}` },
+            {
+              kind: 'todo_snapshot',
+              todos: [{ content: `Delete ./${rlo}atad${pdf}`, status: 'pending' }],
+            },
+            { kind: 'warning', text: `Skipped ./${rlo}atad${pdf}` },
+            { kind: 'error', text: `Couldn't read ./${rlo}atad${pdf}` },
           ],
         })}
       />

@@ -6,7 +6,7 @@ import { useStrings } from '../../../components/Provider'
 import { TabPanel, Tabs } from '../../../components/Tabs'
 import { cx } from '../../../cx'
 import { ChatIcon, CheckIcon, CommentIcon } from '../../../icons'
-import { sanitizeLabel } from '../../agent/toolfmt'
+import { hiddenCount, sanitizeLabel } from '../../agent/toolfmt'
 import { type PartRendererProps, useChatConfig } from '../../core/config'
 import type { ApprovalPart, ApprovalQuestion, ApprovalQuestionAnswer } from '../../types'
 import Markdown from '../../ui/Markdown'
@@ -89,11 +89,17 @@ function answerOf(question: ApprovalQuestion, given: Given | undefined): Approva
 
 // Read as markdown only when it fences its own code.
 function PreviewText({ preview }: { preview: string }) {
-  if (/^ {0,3}`{3,}[^`]*$/m.test(preview)) {
+  // Markdown would draw a hidden character as it is, so a preview with one shows as text, marked.
+  if (
+    /^ {0,3}`{3,}[^`]*$/m.test(preview) &&
+    hiddenCount(preview, { multiline: true, strict: true }) === 0
+  ) {
     return <Markdown>{preview}</Markdown>
   }
   return (
-    <pre className="py-1 font-mono leading-5 whitespace-pre">{preview.replace(/\n+$/, '')}</pre>
+    <pre className="py-1 font-mono leading-5 whitespace-pre">
+      <ShownText text={preview.replace(/\n+$/, '')} multiline strict />
+    </pre>
   )
 }
 
@@ -131,12 +137,12 @@ function AskPending({ part, questions }: { part: ApprovalPart; questions: Approv
       {questions.map((q) => (
         <div key={q.question} className="space-y-0.5">
           <div className="text-sm">
-            <ShownText text={q.question} multiline controls />
+            <ShownText text={q.question} multiline strict />
           </div>
           {(q.options ?? []).length > 0 && (
             <div className="text-xs theme-muted-text">
               <span className="font-medium">{t.approvalOptions}: </span>
-              <ShownText text={(q.options ?? []).map((o) => o.label).join(' · ')} controls />
+              <ShownText text={(q.options ?? []).map((o) => o.label).join(' · ')} strict />
             </div>
           )}
         </div>
@@ -240,7 +246,7 @@ function AskForm({
   const fields = (q: ApprovalQuestion, i: number) => (
     <div ref={i === active ? body : undefined} className="space-y-2">
       <div className="text-sm">
-        <ShownText text={q.question} multiline controls />
+        <ShownText text={q.question} multiline strict />
       </div>
       <AskQuestionFields
         question={q}
@@ -265,7 +271,7 @@ function AskForm({
           label={t.questionsLabel}
           items={questions.map((q, i) => ({
             value: String(i),
-            label: (q.header && sanitizeLabel(q.header)) || t.questionTab(i + 1),
+            label: (q.header && sanitizeLabel(q.header, { strict: true })) || t.questionTab(i + 1),
             ...(hasAnswer(answers[i])
               ? { icon: <CheckIcon aria-hidden="true" className="size-3.5" /> }
               : {}),
@@ -602,11 +608,11 @@ function OptionText({ label, description }: { label: string; description?: strin
   return (
     <span className="min-w-0">
       <span className="block font-medium">
-        <ShownText text={label} controls />
+        <ShownText text={label} strict />
       </span>
       {description && (
         <span className="block theme-muted-text">
-          <ShownText text={description} multiline controls />
+          <ShownText text={description} multiline strict />
         </span>
       )}
     </span>
@@ -626,14 +632,15 @@ function AskReply({ answer }: { answer: ApprovalQuestionAnswer }) {
       <span className="sr-only">{t.answered}: </span>
       {given ? (
         <span className="block">
-          <ShownText text={given} multiline controls />
+          <ShownText text={given} multiline strict />
         </span>
       ) : (
         <span className="block italic">{t.notesOnly}</span>
       )}
       {answer.notes && (
         <span className="mt-0.5 block text-xs">
-          <span className="font-medium">{t.notesLabel}</span> {answer.notes}
+          <span className="font-medium">{t.notesLabel}</span>{' '}
+          <ShownText text={answer.notes} multiline strict />
         </span>
       )}
     </div>
@@ -655,7 +662,7 @@ export function AskAnswered({ part }: { part: ApprovalPart }) {
         return (
           <div key={q.question} className="space-y-1.5">
             <div className="text-sm theme-text">
-              <ShownText text={q.question} multiline controls />
+              <ShownText text={q.question} multiline strict />
             </div>
             {answers &&
               (answer && hasAnswer(answer) ? (

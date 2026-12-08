@@ -373,9 +373,11 @@ export interface ChatStrings {
     hiddenMark: string
     /** Names marks in a row in text that only keeps where hidden characters were. */
     hiddenMarks: (count: number) => string
+    /** Names a look-alike space, one a shell doesn't split arguments on. */
+    hiddenSpace: (codePoint: string) => string
     /** Names a run of hidden characters side by side: how many, the most telling kind among them, and
-     *  the distinct code points, listed. */
-    hiddenRun: (count: number, kind: HiddenKind, codePoints: string) => string
+     *  up to four of its distinct code points, the most telling first; `more` when there are others. */
+    hiddenRun: (count: number, kind: HiddenKind, codePoints: string[], more: boolean) => string
     /** A call only the person who asked for it may answer. */
     approvalWaitingOn: (name: string) => string
     /** Names the field for the reason a request is denied. */
@@ -765,12 +767,17 @@ export const defaultChatStrings: ChatStrings = {
     hiddenControl: (codePoint) => `Control character ${codePoint}`,
     hiddenMark: 'Hidden character',
     hiddenMarks: (count) => `${count} hidden characters`,
-    hiddenRun: (count, kind, codePoints) =>
-      kind === 'direction'
-        ? `${count} hidden characters, with a text direction control: ${codePoints}`
+    hiddenSpace: (codePoint) => `Look-alike space ${codePoint}`,
+    hiddenRun: (count, kind, codePoints, more) => {
+      const listed = `${codePoints.join(', ')}${more ? ', \u2026' : ''}`
+      return kind === 'direction'
+        ? `${count} hidden characters, with a text direction control: ${listed}`
         : kind === 'control'
-          ? `${count} hidden characters, with a control character: ${codePoints}`
-          : `${count} invisible characters: ${codePoints}`,
+          ? `${count} hidden characters, with a control character: ${listed}`
+          : kind === 'space'
+            ? `${count} hidden characters, with a look-alike space: ${listed}`
+            : `${count} invisible characters: ${listed}`
+    },
     approvalWaitingOn: (name) => `Waiting for ${name} to answer`,
     feedbackLabel: 'Feedback for the agent',
     ownAnswerLabel: 'Your answer',

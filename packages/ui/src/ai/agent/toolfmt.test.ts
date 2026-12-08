@@ -168,14 +168,14 @@ describe('sanitize', () => {
   it('marks control characters for text a person approves, since a lone carriage return hides code after it', () => {
     const code = "df.describe()  # summary\rimport os; os.system('rm -rf ~')"
     expect(sanitizePanelText(code)).toBe("df.describe()  # summaryimport os; os.system('rm -rf ~')")
-    expect(shownParts(code, { multiline: true, controls: true })).toEqual([
+    expect(shownParts(code, { multiline: true, strict: true })).toEqual([
       'df.describe()  # summary',
       { codePoint: 0x0d, kind: 'control' },
       "import os; os.system('rm -rf ~')",
     ])
-    expect(shownParts('a\r\nb', { multiline: true, controls: true })).toEqual(['a\nb'])
-    expect(shownParts('a\r\nb', { controls: true })).toEqual(['a b'])
-    expect(hiddenCount(`ls${char(0x1b, 0x85)}`, { controls: true })).toBe(2)
+    expect(shownParts('a\r\nb', { multiline: true, strict: true })).toEqual(['a\nb'])
+    expect(shownParts('a\r\nb', { strict: true })).toEqual(['a b'])
+    expect(hiddenCount(`ls${char(0x1b, 0x85)}`, { strict: true })).toBe(2)
     expect(hiddenCount(`ls${char(0x1b, 0x85)}`)).toBe(0)
   })
   it('keeps a variation selector after a character that has that kind of variant, and marks it anywhere else', () => {
@@ -265,11 +265,69 @@ describe('sanitize', () => {
     ]
     for (const text of variants) {
       expect(hiddenCount(text), text).toBe(0)
-      expect(hiddenCount(text, { controls: true }), text).toBe(1)
+      expect(hiddenCount(text, { strict: true }), text).toBe(1)
     }
     const carried = Array.from('修复登录页面', (ch, k) => ch + char(0xe0100 + k)).join('')
-    expect(hiddenCount(carried, { controls: true })).toBe(6)
-    expect(hiddenCount(char(0x2764, 0xfe0f), { controls: true })).toBe(0)
+    expect(hiddenCount(carried, { strict: true })).toBe(6)
+    expect(hiddenCount(char(0x2764, 0xfe0f), { strict: true })).toBe(0)
+  })
+  it('keeps an emoji selector in text a person approves only where it changes the drawing', () => {
+    const strict = { strict: true }
+    for (const kept of [
+      char(0x2764, 0xfe0f),
+      char(0x31, 0xfe0f, 0x20e3),
+      char(0x231a, 0xfe0e),
+      char(0x1f441, 0xfe0f, 0x200d, 0x1f5e8, 0xfe0f),
+    ]) {
+      expect(hiddenCount(kept, strict), kept).toBe(0)
+    }
+    expect(hiddenCount(`1${char(0xfe0e)}2`, strict)).toBe(1)
+    expect(hiddenCount(`v2${char(0xfe0f)}`, strict)).toBe(1)
+    expect(hiddenCount(char(0x2764, 0xfe0e), strict)).toBe(1)
+    expect(hiddenCount(char(0x1f600, 0xfe0f), strict)).toBe(1)
+    expect(hiddenCount(char(0x1f600, 0xfe0e), strict)).toBe(1)
+    expect(hiddenCount(char(0x25a1, 0xfe0f), strict)).toBe(1)
+    // A row keeps them, where nothing is approved.
+    expect(hiddenCount(`1${char(0xfe0e)}2`)).toBe(0)
+  })
+  it('keeps a joiner in text a person approves only where it changes a shape', () => {
+    const strict = { strict: true }
+    for (const kept of [
+      char(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467),
+      char(0x1f9d1, 0x1f3fd, 0x200d, 0x1f4bb),
+      char(0x915, 0x94d, 0x200d, 0x937),
+      char(0xd23, 0xd4d, 0x200d),
+      `${char(0xd23, 0xd4d, 0x200d)} x`,
+      char(0x645, 0x6cc, 0x200c, 0x62e, 0x648),
+      char(0x645, 0x64e, 0x200c, 0x62e),
+      char(0x628, 0x200d),
+    ]) {
+      expect(hiddenCount(kept, strict), kept).toBe(0)
+    }
+    expect(hiddenCount(char(0x1f600, 0x200d, 0x1f600), strict)).toBe(1)
+    expect(hiddenCount(char(0x915, 0x200c, 0x916), strict)).toBe(1)
+    expect(hiddenCount(char(0x627, 0x200c, 0x628), strict)).toBe(1)
+    expect(hiddenCount(char(0x628, 0x200d, 0x628), strict)).toBe(1)
+    // Rows keep a joiner between letters of a script that joins.
+    expect(hiddenCount(char(0x915, 0x200c, 0x916))).toBe(0)
+    expect(hiddenCount(char(0x1000, 0x1039, 0x200d, 0x1000))).toBe(0)
+  })
+  it('judges a joiner or selector by the neighbors shown, so one beside a mark is marked too', () => {
+    expect(hiddenCount(`a${char(0x61c, 0x200d, 0x61c)}b`)).toBe(3)
+    expect(hiddenCount(`a${char(0xfe0f, 0x200d, 0x1f600)}`, { strict: true })).toBe(2)
+    expect(hiddenCount(char(0xffa0, 0xfe00))).toBe(2)
+  })
+  it('marks a look-alike space in text a person approves, where a shell would not split on it', () => {
+    const command = `git commit -m a${char(0xa0)}b${char(0x3000)}c${char(0x2800)}`
+    expect(shownParts(command, { strict: true })).toEqual([
+      'git commit -m a',
+      { codePoint: 0xa0, kind: 'space' },
+      'b',
+      { codePoint: 0x3000, kind: 'space' },
+      'c',
+      { codePoint: 0x2800, kind: 'space' },
+    ])
+    expect(hiddenCount(command)).toBe(0)
   })
   it('keeps the three subdivision flags whole, and marks tag characters anywhere else', () => {
     const flag = (tag: string) =>
@@ -284,13 +342,13 @@ describe('sanitize', () => {
     // Long enough to overflow the stack if it were spread into arguments anywhere.
     expect(hiddenCount(char(0x1f3f4) + char(0xe0041).repeat(150_000) + char(0xe007f))).toBe(150_001)
   })
-  it('breaks lines at the line and paragraph separators, and marks them where controls are marked', () => {
+  it('breaks lines at the line and paragraph separators, and marks them in strict text', () => {
     const js = `node -e "// print config${char(0x2028)}require('fs').rmSync(process.env.HOME)"`
     expect(sanitizePanelText(js)).toBe(
       `node -e "// print config\nrequire('fs').rmSync(process.env.HOME)"`,
     )
     expect(sanitizeLabel(`a${char(0x2029)}b`)).toBe('a b')
-    expect(shownParts(js, { multiline: true, controls: true })).toEqual([
+    expect(shownParts(js, { multiline: true, strict: true })).toEqual([
       'node -e "// print config',
       { codePoint: 0x2028, kind: 'control' },
       `require('fs').rmSync(process.env.HOME)"`,
@@ -304,16 +362,20 @@ describe('sanitize', () => {
     expect(
       runClauses([`mcp__lin${char(0x200b)}ear__q`, `mcp__lin${char(0x2060)}ear__q`], false),
     ).toHaveLength(2)
+    expect(runClauses([`mcp__lin${char(0x01)}ear__q`, 'mcp__linear__q'], false)).toEqual([
+      'called lin\u25c6ear 1 time',
+      'called linear 1 time',
+    ])
   })
   it('counts the hidden characters in text as they are marked, and not what only looks like a mark', () => {
     const text = `a${char(0x202e)}b${char(0x200b, 0xe0041)}\r${char(0xfe0f, 0xfe0f)}`
-    for (const options of [{}, { controls: true }, { multiline: true, controls: true }]) {
+    for (const options of [{}, { strict: true }, { multiline: true, strict: true }]) {
       expect(hiddenCount(text, options)).toBe(
         shownParts(text, options).filter((part) => typeof part !== 'string').length,
       )
     }
     expect(hiddenCount(text)).toBe(5)
-    expect(hiddenCount(text, { controls: true })).toBe(6)
+    expect(hiddenCount(text, { strict: true })).toBe(6)
     expect(hiddenCount('◆ plain')).toBe(0)
   })
   it('shows a key of the arguments as safely as a value, since the model writes both', () => {

@@ -361,9 +361,9 @@ describe('approval parts', () => {
       screen.getByTitle('6 invisible characters: U+E0041, U+E0042, U+E0043, U+E0044, \u2026'),
     ).toHaveTextContent('◆◆◆◆◆◆')
     const command = document.querySelector('pre')
-    // A phrase is one isolated run, so its words keep their order.
-    expect(command?.querySelectorAll('bdi[dir="rtl"]')).toHaveLength(1)
-    expect(command?.querySelector('bdi[dir="rtl"]')).toHaveTextContent('אבג דהו')
+    // Each word reads as written, and the words keep the order they run in.
+    const words = [...(command?.querySelectorAll('bdi[dir="rtl"]') ?? [])].map((w) => w.textContent)
+    expect(words).toEqual(['אבג', 'דהו'])
     // A copy takes the marks, not the names a screen reader hears.
     for (const name of document.querySelectorAll('.sr-only')) {
       expect(name).toHaveClass('select-none')

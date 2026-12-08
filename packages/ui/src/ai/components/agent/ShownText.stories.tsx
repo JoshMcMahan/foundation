@@ -15,7 +15,7 @@ const char = (...points: number[]) => String.fromCodePoint(...points)
 type ShownArgs = {
   text: string
   multiline: boolean
-  controls: boolean
+  strict: boolean
   runOrder: boolean
   marked: boolean
 }
@@ -27,7 +27,7 @@ export const Command: StoryObj<ShownArgs> = {
   args: {
     text: `echo ${char(0x202e)}olleh${char(0x202c)} wor${char(0x200b)}ld ${char(0xe0041, 0xe0042, 0xe0043)} -m "אבג דהו"\rrm -rf ~`,
     multiline: true,
-    controls: true,
+    strict: true,
     runOrder: true,
     marked: false,
   },
