@@ -653,7 +653,7 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
             className={cx('min-w-0 truncate font-mono', runOrder)}
             data-testid="decision-action"
           >
-            <ShownText text={decision.action} controls />
+            <ShownText text={decision.action} controls runOrder />
           </span>
         </div>
       )}
@@ -818,8 +818,10 @@ function ConfirmApproval({
   const warningId = useId()
   const directoryShown =
     !expired && !!onAnswer && feedback === null && part.canAllowDirectory !== false
-  // Counts only the marks on screen, so the warning never points at one that isn't there.
+  // Counts only the marks on screen, the heading's too, so the warning never points at one that isn't
+  // there or leaves one out.
   const hidden =
+    hiddenCount(part.header ?? part.toolName ?? '', { controls: true }) +
     hiddenCount(part.command ?? '', { multiline: true, controls: true }) +
     hiddenCount(part.reason ?? '', { multiline: true, controls: true }) +
     (directoryShown ? hiddenCount(part.allowDirectoryLabel ?? '', { controls: true }) : 0)
@@ -839,7 +841,7 @@ function ConfirmApproval({
             runOrder,
           )}
         >
-          <ShownText text={part.command} multiline controls />
+          <ShownText text={part.command} multiline controls runOrder />
         </pre>
       )}
       {part.reason && (
@@ -874,11 +876,14 @@ function ConfirmApproval({
               className={cx(answerButton, outlinedAnswer)}
             >
               {sending === 'allowDir' && <SendingMark />}
-              {part.allowDirectoryLabel ? (
-                <ShownText text={part.allowDirectoryLabel} controls />
-              ) : (
-                t.allowDirectory
-              )}
+              {/* One flex item, so the button's gap doesn't open spaces around a mark. */}
+              <span>
+                {part.allowDirectoryLabel ? (
+                  <ShownText text={part.allowDirectoryLabel} controls />
+                ) : (
+                  t.allowDirectory
+                )}
+              </span>
             </button>
           )}
           <button
@@ -922,11 +927,13 @@ function ConfirmApproval({
             readOnly={busy}
             onChange={(e) => setFeedback(e.target.value)}
             aria-label={t.feedbackLabel}
+            aria-describedby={describedBy}
             placeholder={t.feedbackPlaceholder}
             className={cx(fieldBox({ size: 'sm' }), 'flex-1')}
           />
           <button
             type="submit"
+            aria-describedby={describedBy}
             disabled={busy || !feedback.trim()}
             className={cx(answerButton, 'bg-(--theme-accent) text-(--theme-accent-text)')}
           >
@@ -963,7 +970,12 @@ export function ApprovalBlock({
           <CheckIcon className="w-3.5 h-3.5" />
           <span>
             {t.answered}
-            {part.answer ? `: ${part.answer}` : ''}
+            {part.answer && (
+              <>
+                {': '}
+                <ShownText text={part.answer} controls />
+              </>
+            )}
           </span>
         </div>
       </div>
@@ -985,7 +997,12 @@ export function ApprovalBlock({
             <CheckIcon className="w-3.5 h-3.5" />
             <span>
               {t.answered}
-              {part.answer ? `: ${part.answer}` : ''}
+              {part.answer && (
+                <>
+                  {': '}
+                  <ShownText text={part.answer} controls />
+                </>
+              )}
             </span>
           </div>
         )}
@@ -1076,7 +1093,7 @@ function NoticeBlock({ part }: { part: NoticePart }) {
       return (
         <div className="my-1.5" data-testid="notice-part">
           <div className="whitespace-pre-wrap text-[13px] theme-muted-text">
-            <MarkedText text={part.text} />
+            <ShownText text={part.text} multiline marked />
           </div>
           <div className="ml-4 mt-1 text-sm theme-muted-text wrap-break-word">
             <Markdown compact>{part.detail}</Markdown>
@@ -1090,7 +1107,7 @@ function NoticeBlock({ part }: { part: NoticePart }) {
           className="my-1.5 whitespace-pre-wrap text-[13px] theme-muted-text"
           data-testid="notice-part"
         >
-          <MarkedText text={part.text} />
+          <ShownText text={part.text} multiline marked />
         </div>
       )
     }
@@ -1101,7 +1118,7 @@ function NoticeBlock({ part }: { part: NoticePart }) {
           onOpenChange={setOpen}
           summary={
             <span className="min-w-0 flex-1 whitespace-pre-wrap">
-              <MarkedText text={part.text} />
+              <ShownText text={part.text} multiline marked />
             </span>
           }
           summaryClassName="w-full text-[13px] theme-muted-text hover:theme-text"

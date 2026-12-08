@@ -34,7 +34,8 @@ const TOOL_HEADERS: Record<string, ToolHeader> = {
 }
 
 export function toolHeaderFor(name: string): ToolHeader {
-  return TOOL_HEADERS[name] ?? { label: name }
+  // An unmapped name is a server's, so it is shown as safely as the model's text.
+  return TOOL_HEADERS[name] ?? { label: sanitizeLabel(name) }
 }
 
 // Rune-aware truncation with an ellipsis.
@@ -81,18 +82,107 @@ const DIRECTION: readonly (readonly [number, number])[] = [
   [0x2066, 0x2069],
 ]
 
-// One selector after a character picks how it's drawn, as emoji and CJK variants need. A run of them
-// draws nothing and can carry a hidden payload, so each one after the first is marked.
-const SELECTORS: readonly (readonly [number, number])[] = [
+// A variation selector picks how the character before it is drawn, so it shows only after a character
+// that has variants of its kind. Anywhere else it draws nothing and can carry a hidden payload, one
+// selector after each letter, so it is marked.
+const EMOJI_SELECTORS: readonly (readonly [number, number])[] = [[0xfe0e, 0xfe0f]]
+const STANDARD_SELECTORS: readonly (readonly [number, number])[] = [[0xfe00, 0xfe0d]]
+const IDEOGRAPHIC_SELECTORS: readonly (readonly [number, number])[] = [[0xe0100, 0xe01ef]]
+const MONGOLIAN_SELECTORS: readonly (readonly [number, number])[] = [
   [0x180b, 0x180d],
   [0x180f, 0x180f],
-  [0xfe00, 0xfe0f],
-  [0xe0100, 0xe01ef],
 ]
 
-// A subdivision flag is the black flag, tag characters and a cancel tag, and is kept whole.
-const BLACK_FLAG = 0x1f3f4
-const CANCEL_TAG = 0xe007f
+// Keycap bases, the copyright and registered signs, and the symbol and pictograph blocks emoji come
+// from; text letters, spaces and joiners are left out.
+const EMOJI_BASES: readonly (readonly [number, number])[] = [
+  [0x23, 0x23],
+  [0x2a, 0x2a],
+  [0x30, 0x39],
+  [0xa9, 0xa9],
+  [0xae, 0xae],
+  [0x203c, 0x203c],
+  [0x2049, 0x2049],
+  [0x2122, 0x2122],
+  [0x2139, 0x2139],
+  [0x2194, 0x21ff],
+  [0x2300, 0x23ff],
+  [0x24c2, 0x24c2],
+  [0x25a0, 0x27bf],
+  [0x2934, 0x2935],
+  [0x2b00, 0x2bff],
+  [0x3030, 0x3030],
+  [0x303d, 0x303d],
+  [0x3297, 0x3299],
+  [0x1f000, 0x1faff],
+]
+
+const IDEOGRAPHS: readonly (readonly [number, number])[] = [
+  [0x3005, 0x3007],
+  [0x3021, 0x3029],
+  [0x3038, 0x303b],
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xf900, 0xfaff],
+  [0x20000, 0x323af],
+]
+
+// Where the standardized variation sequences are: Myanmar, mathematical operators, CJK, Phags-pa,
+// Manichaean and Egyptian hieroglyphs.
+const STANDARD_BASES: readonly (readonly [number, number])[] = [
+  [0x1000, 0x109f],
+  [0x2200, 0x22ff],
+  [0x2a00, 0x2aff],
+  ...IDEOGRAPHS,
+  [0xa840, 0xa877],
+  [0x10ac0, 0x10aff],
+  [0x13000, 0x1342f],
+]
+
+const MONGOLIAN: readonly (readonly [number, number])[] = [
+  [0x1800, 0x180a],
+  [0x1810, 0x18af],
+  [0x11660, 0x1167f],
+]
+
+// Whether a variation selector after a character picks one of its variants.
+function selectsVariant(selector: number, before: number | undefined): boolean {
+  if (before === undefined) {
+    return false
+  }
+  if (within(selector, EMOJI_SELECTORS)) {
+    return within(before, EMOJI_BASES)
+  }
+  if (within(selector, STANDARD_SELECTORS)) {
+    return within(before, STANDARD_BASES)
+  }
+  if (within(selector, IDEOGRAPHIC_SELECTORS)) {
+    return within(before, IDEOGRAPHS)
+  }
+  return within(before, MONGOLIAN)
+}
+
+const SELECTORS: readonly (readonly [number, number])[] = [
+  ...EMOJI_SELECTORS,
+  ...STANDARD_SELECTORS,
+  ...IDEOGRAPHIC_SELECTORS,
+  ...MONGOLIAN_SELECTORS,
+]
+
+// Tag characters spell nothing a person sees. The three subdivision flags Unicode recommends for
+// general use are the only ones emoji fonts draw, so only they are kept; any other tags after a black
+// flag would draw as the flag alone while carrying text.
+const SUBDIVISION_FLAGS = ['gbeng', 'gbsct', 'gbwls'].map((tag) => [
+  0x1f3f4,
+  ...Array.from(tag, (ch) => 0xe0000 + (ch.codePointAt(0) ?? 0)),
+  0xe007f,
+])
+
+// How long the subdivision flag starting at i is, or 0 when none does.
+function flagLength(points: readonly number[], i: number): number {
+  const flag = SUBDIVISION_FLAGS.find((f) => f.every((c, k) => points[i + k] === c))
+  return flag?.length ?? 0
+}
 
 /** Stands in for each hidden character in model-controlled text, where it was. */
 export const HIDDEN_MARK = '\u25c6'
@@ -122,22 +212,15 @@ function within(c: number, ranges: readonly (readonly [number, number])[]): bool
   return ranges.some(([low, high]) => c >= low && c <= high)
 }
 
+// The line and paragraph separators end a line for some interpreters but draw inline, as a control does.
 function isControl(c: number): boolean {
-  return c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f)
-}
-
-// How far a subdivision flag starting at i runs, or i when none does.
-function flagEnd(points: readonly number[], i: number): number {
-  let j = i + 1
-  while (j < points.length && (points[j] ?? 0) >= 0xe0020 && (points[j] ?? 0) <= 0xe007e) {
-    j++
-  }
-  return j > i + 1 && points[j] === CANCEL_TAG ? j + 1 : i
+  return c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f) || c === 0x2028 || c === 0x2029
 }
 
 /** Model-controlled text in the order it runs, with each hidden character in its place. Tabs become
- *  spaces, a carriage return before a newline goes with it, and other control characters are dropped,
- *  as a terminal would act on them, unless `controls` marks them. */
+ *  spaces, a carriage return before a newline goes with it, the line and paragraph separators break as
+ *  a newline does, and other control characters are dropped, as a terminal would act on them, unless
+ *  `controls` marks them all. */
 export function shownParts(
   s: string,
   { multiline = false, controls = false }: ShownOptions = {},
@@ -154,31 +237,27 @@ export function shownParts(
   }
   for (let i = 0; i < points.length; i++) {
     const c = points[i] ?? 0
+    const flag = c === 0x1f3f4 ? flagLength(points, i) : 0
     if (c === 0x0a) {
       run += multiline ? '\n' : ' '
     } else if (c === 0x09) {
       run += ' '
     } else if (c === 0x0d && points[i + 1] === 0x0a) {
       // The newline after it stands for both.
+    } else if ((c === 0x2028 || c === 0x2029) && !controls) {
+      run += multiline ? '\n' : ' '
     } else if (isControl(c)) {
       if (controls) {
         mark(c, 'control')
       }
-    } else if (c === BLACK_FLAG && flagEnd(points, i) > i) {
-      const end = flagEnd(points, i)
-      run += String.fromCodePoint(...points.slice(i, end))
-      i = end - 1
+    } else if (flag > 0) {
+      run += String.fromCodePoint(...points.slice(i, i + flag))
+      i += flag - 1
     } else if (within(c, SELECTORS)) {
-      const before = i > 0 ? (points[i - 1] ?? 0) : undefined
-      if (
-        before === undefined ||
-        within(before, SELECTORS) ||
-        within(before, HIDDEN) ||
-        isControl(before)
-      ) {
-        mark(c, 'invisible')
-      } else {
+      if (selectsVariant(c, i > 0 ? points[i - 1] : undefined)) {
         run += String.fromCodePoint(c)
+      } else {
+        mark(c, 'invisible')
       }
     } else if (within(c, HIDDEN)) {
       mark(c, within(c, DIRECTION) ? 'direction' : 'invisible')
@@ -824,7 +903,9 @@ const ACTIVE_CLAUSES: Record<
 
 // Server names cannot contain "__", so the first one ends the server.
 function toolServer(name: string): string {
-  return name.startsWith('mcp__') ? (name.slice('mcp__'.length).split('__')[0] ?? '') : ''
+  return name.startsWith('mcp__')
+    ? sanitizeLabel(name.slice('mcp__'.length).split('__')[0] ?? '')
+    : ''
 }
 
 // ["searching for 7 patterns", "calling linear 2 times"]: rollupClauses in the tense of a run

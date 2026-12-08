@@ -43,6 +43,7 @@ export {
   resultNotRun,
   rollupClauses,
   rollupSentence,
+  type ShownOptions,
   type ShownPart,
   sanitizeLabel,
   sanitizePanelText,

@@ -310,8 +310,8 @@ describe('approval parts', () => {
       ],
       { onApprovalAnswer: vi.fn() },
     )
-    const two = '2 hidden characters are marked below. They can make this read as something else.'
-    const one = 'A hidden character is marked below. It can make this read as something else.'
+    const two = '2 hidden characters are marked. They can make this read as something else.'
+    const one = 'A hidden character is marked. It can make this read as something else.'
     expect(screen.getByText(two)).toBeInTheDocument()
     expect(screen.getByText(one)).toBeInTheDocument()
     // Find reads what is drawn: the marks, not their spoken names.
@@ -336,6 +336,99 @@ describe('approval parts', () => {
     ).toHaveAccessibleDescription(one)
     expect(document.body.textContent).not.toContain(rlo)
     expect(document.body.textContent).not.toContain(zwsp)
+  })
+
+  it("counts the heading's hidden characters, names a run once, and keeps right-to-left words readable in run order", () => {
+    const tags = String.fromCodePoint(0xe0041, 0xe0042, 0xe0043, 0xe0044, 0xe0045, 0xe0046)
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'r1',
+          approvalKind: 'confirm',
+          toolName: `mcp__x__to${String.fromCodePoint(0x202e)}ol`,
+          command: `git commit -m "שלום" ${tags}`,
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(
+      screen.getByText(
+        '7 hidden characters are marked. They can make this read as something else.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByTitle('6 hidden characters, U+E0041 to U+E0046')).toHaveTextContent('◆◆◆◆◆◆')
+    const command = document.querySelector('pre')
+    expect(command?.querySelector('bdi[dir="rtl"]')).toHaveTextContent('שלום')
+    // A copy takes the marks, not the names a screen reader hears.
+    for (const name of document.querySelectorAll('.sr-only')) {
+      expect(name).toHaveClass('select-none')
+    }
+  })
+
+  it('describes the feedback form by the warning too, and keeps a directory label one piece', () => {
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'f1',
+          approvalKind: 'confirm',
+          command: `ls${String.fromCodePoint(0x200b)}`,
+          allowDirectoryLabel: 'Yes, and allow /srv for the session',
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    const warning = 'A hidden character is marked. It can make this read as something else.'
+    const directory = screen.getByRole('button', { name: 'Yes, and allow /srv for the session' })
+    expect(directory.querySelector(':scope > span')).toHaveTextContent(
+      'Yes, and allow /srv for the session',
+    )
+    fireEvent.click(screen.getByRole('button', { name: /provide feedback/ }))
+    expect(
+      screen.getByRole('textbox', { name: 'Feedback for the agent' }),
+    ).toHaveAccessibleDescription(warning)
+  })
+
+  it("marks a question's hidden characters and an answered approval's", () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'q1',
+          approvalKind: 'ask',
+          questions: [
+            {
+              question: `Delete${rlo} the cache?`,
+              header: 'Cache',
+              options: [{ label: `Yes${rlo}`, description: `clears${rlo} it` }],
+            },
+          ],
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(screen.getAllByTitle('Text direction control U+202E').length).toBeGreaterThanOrEqual(3)
+    expect(document.body.textContent).not.toContain(rlo)
+    cleanup()
+    renderParts([
+      {
+        kind: 'approval',
+        id: 'a1',
+        approvalKind: 'confirm',
+        resolved: true,
+        answer: `allowed${rlo}`,
+      },
+    ])
+    expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain(rlo)
+  })
+
+  it('marks hidden characters in a notice, and tints the marks it already carries', () => {
+    renderParts([{ kind: 'notice', text: `! echo ${String.fromCodePoint(0x202e)}olleh ◆◆` }])
+    expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()
+    expect(screen.getByTitle('2 hidden characters')).toHaveTextContent('◆◆')
   })
 
   it('shows a confirm without hidden characters with no warning and no mark', () => {

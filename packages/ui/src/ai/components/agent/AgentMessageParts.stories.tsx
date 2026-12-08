@@ -632,6 +632,37 @@ export const ApprovalWithHiddenCharacters: StoryObj = {
   ),
 }
 
+// Hidden characters outside an approval: a reasoning heading, a call's row and a notice each mark theirs,
+// tinted and named for a screen reader.
+export const HiddenCharactersAcrossTheTranscript: StoryObj = {
+  render: () => {
+    const rlo = String.fromCodePoint(0x202e)
+    const pdf = String.fromCodePoint(0x202c)
+    return (
+      <AgentMessageParts
+        message={makeMessage({
+          content: null,
+          parts: [
+            {
+              kind: 'reasoning',
+              text: `# Clean the ${rlo}ehcac${pdf}\nChecking what the cache holds.`,
+            },
+            {
+              kind: 'tool_call',
+              id: 'hidden-row',
+              name: 'Bash',
+              args: JSON.stringify({ command: `echo ${rlo}olleh${pdf}` }),
+              status: 'ok',
+              result: 'hello',
+            },
+            { kind: 'notice', text: `! ls ./${rlo}atad${pdf}` },
+          ],
+        })}
+      />
+    )
+  },
+}
+
 // A path confirm whose directory button hides a character: the one mark there is the one the warning counts.
 export const ApprovalWithAHiddenDirectory: StoryObj = {
   render: () => (

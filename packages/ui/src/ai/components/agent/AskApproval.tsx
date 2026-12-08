@@ -6,10 +6,12 @@ import { useStrings } from '../../../components/Provider'
 import { TabPanel, Tabs } from '../../../components/Tabs'
 import { cx } from '../../../cx'
 import { ChatIcon, CheckIcon, CommentIcon } from '../../../icons'
+import { sanitizeLabel } from '../../agent/toolfmt'
 import { type PartRendererProps, useChatConfig } from '../../core/config'
 import type { ApprovalPart, ApprovalQuestion, ApprovalQuestionAnswer } from '../../types'
 import Markdown from '../../ui/Markdown'
 import { SendingMark, useAnswerSending } from './answerSending'
+import { ShownText } from './ShownText'
 
 /** What the reader has given one question so far. */
 interface Given {
@@ -128,11 +130,13 @@ function AskPending({ part, questions }: { part: ApprovalPart; questions: Approv
     <>
       {questions.map((q) => (
         <div key={q.question} className="space-y-0.5">
-          <div className="text-sm">{q.question}</div>
+          <div className="text-sm">
+            <ShownText text={q.question} multiline controls />
+          </div>
           {(q.options ?? []).length > 0 && (
             <div className="text-xs theme-muted-text">
               <span className="font-medium">{t.approvalOptions}: </span>
-              {(q.options ?? []).map((o) => o.label).join(' · ')}
+              <ShownText text={(q.options ?? []).map((o) => o.label).join(' · ')} controls />
             </div>
           )}
         </div>
@@ -235,7 +239,9 @@ function AskForm({
 
   const fields = (q: ApprovalQuestion, i: number) => (
     <div ref={i === active ? body : undefined} className="space-y-2">
-      <div className="text-sm">{q.question}</div>
+      <div className="text-sm">
+        <ShownText text={q.question} multiline controls />
+      </div>
       <AskQuestionFields
         question={q}
         given={given[i] ?? unanswered}
@@ -259,7 +265,7 @@ function AskForm({
           label={t.questionsLabel}
           items={questions.map((q, i) => ({
             value: String(i),
-            label: q.header || t.questionTab(i + 1),
+            label: (q.header && sanitizeLabel(q.header)) || t.questionTab(i + 1),
             ...(hasAnswer(answers[i])
               ? { icon: <CheckIcon aria-hidden="true" className="size-3.5" /> }
               : {}),
@@ -595,8 +601,14 @@ function ChoiceMark({ on, box }: { on: boolean; box: boolean }) {
 function OptionText({ label, description }: { label: string; description?: string | undefined }) {
   return (
     <span className="min-w-0">
-      <span className="block font-medium">{label}</span>
-      {description && <span className="block theme-muted-text">{description}</span>}
+      <span className="block font-medium">
+        <ShownText text={label} controls />
+      </span>
+      {description && (
+        <span className="block theme-muted-text">
+          <ShownText text={description} multiline controls />
+        </span>
+      )}
     </span>
   )
 }
