@@ -193,6 +193,17 @@ export const Decisions: StoryObj = {
         'rm -rf /scratch/old-runs',
         { status: 'denied', by: 'user', name: 'bob', at: minutesAgo(5) },
       ],
+      // Its hidden characters are marked in the call and in the action under who decided it.
+      [
+        `echo ${String.fromCodePoint(0x202e)}olleh${String.fromCodePoint(0x202c)}`,
+        {
+          status: 'denied',
+          by: 'user',
+          name: 'bob',
+          at: minutesAgo(6),
+          action: `echo ${String.fromCodePoint(0x202e)}olleh${String.fromCodePoint(0x202c)}`,
+        },
+      ],
       [
         'ls /scratch/runs',
         {
@@ -600,7 +611,8 @@ export const ApprovalNamingItsDirectory: typeof Approvals = {
   args: { ...Approvals.args, subject: 'path', namedDirectory: true },
 }
 
-// A command whose bidi control would show it reordered names that character instead, so what is
+// A command whose bidi control would show it reordered, and a reason with a zero-width space: each
+// hidden character is marked where it is and named, under a line saying how many there are, so what is
 // approved is what runs.
 export const ApprovalWithHiddenCharacters: StoryObj = {
   render: () => (
@@ -611,7 +623,7 @@ export const ApprovalWithHiddenCharacters: StoryObj = {
           {
             ...makeApprovalPart(),
             command: `rm -rf ./build/${String.fromCodePoint(0x202e)}gnp.daolpu${String.fromCodePoint(0x202c)}`,
-            reason: 'Command deletes files',
+            reason: `Command deletes${String.fromCodePoint(0x200b)} files`,
           },
         ],
       })}

@@ -51,7 +51,7 @@ export function clip(s: string, max: number): string {
 
 // Characters that show nothing yet change what text around them seems to say: bidi controls, which
 // can reorder a command so it reads as another, and invisible characters, which make two different
-// strings look the same. Each is shown as its code point, so what a person approves is what runs.
+// strings look the same. Each is shown as a mark in its place, so what a person approves is what runs.
 // The joiners U+200C and U+200D stay, since emoji and several scripts need them.
 const HIDDEN: readonly (readonly [number, number])[] = [
   [0x00ad, 0x00ad],
@@ -72,41 +72,99 @@ const HIDDEN: readonly (readonly [number, number])[] = [
   [0xe0000, 0xe007f],
 ]
 
-// A character of model-controlled text as chrome shows it: control characters are dropped, as a
-// terminal would act on them, and hidden ones are named.
-function shownChar(ch: string): string {
-  const c = ch.codePointAt(0) ?? 0
-  if (c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f)) {
-    return ''
+// The hidden characters that set the direction text reads in.
+const DIRECTION: readonly (readonly [number, number])[] = [
+  [0x061c, 0x061c],
+  [0x200e, 0x200f],
+  [0x202a, 0x202e],
+  [0x2066, 0x2069],
+]
+
+/** Stands in for each hidden character in model-controlled text, where it was. */
+export const HIDDEN_MARK = '\u25c6'
+
+/** A direction control reorders the text around it; an invisible character shows nothing. */
+export type HiddenKind = 'direction' | 'invisible'
+
+/** A hidden character of model-controlled text, by code point. */
+export interface HiddenPart {
+  hidden: number
+  kind: HiddenKind
+}
+
+/** Model-controlled text as chrome shows it: runs of text, and each hidden character in its place. */
+export type ShownPart = string | HiddenPart
+
+function within(c: number, ranges: readonly (readonly [number, number])[]): boolean {
+  return ranges.some(([low, high]) => c >= low && c <= high)
+}
+
+/** Model-controlled text in the order it runs. Control characters are dropped, as a terminal would act
+ *  on them, and tabs become spaces; so do newlines unless `multiline` keeps them for wrapping. */
+export function shownParts(s: string, multiline = false): ShownPart[] {
+  const parts: ShownPart[] = []
+  let run = ''
+  for (const ch of s) {
+    if (ch === '\n' && multiline) {
+      run += ch
+      continue
+    }
+    if (ch === '\n' || ch === '\t') {
+      run += ' '
+      continue
+    }
+    const c = ch.codePointAt(0) ?? 0
+    if (c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f)) {
+      continue
+    }
+    if (!within(c, HIDDEN)) {
+      run += ch
+      continue
+    }
+    if (run) {
+      parts.push(run)
+      run = ''
+    }
+    parts.push({ hidden: c, kind: within(c, DIRECTION) ? 'direction' : 'invisible' })
   }
-  if (HIDDEN.some(([low, high]) => c >= low && c <= high)) {
-    return `‹U+${c.toString(16).toUpperCase().padStart(4, '0')}›`
+  if (run) {
+    parts.push(run)
   }
-  return ch
+  return parts
+}
+
+/** A hidden character's code point as it is written, such as U+202E. */
+export function codePointLabel(c: number): string {
+  return `U+${c.toString(16).toUpperCase().padStart(4, '0')}`
+}
+
+/** How many hidden characters model-controlled text holds. */
+export function hiddenCount(s: string): number {
+  let count = 0
+  for (const ch of s) {
+    if (within(ch.codePointAt(0) ?? 0, HIDDEN)) {
+      count++
+    }
+  }
+  return count
+}
+
+function joinShown(parts: ShownPart[]): string {
+  let out = ''
+  for (const part of parts) {
+    out += typeof part === 'string' ? part : HIDDEN_MARK
+  }
+  return out
 }
 
 // Model-controlled text made safe for single-line chrome: newlines and tabs flatten to spaces.
 export function sanitizeLabel(s: string): string {
-  let out = ''
-  for (const ch of s) {
-    out += ch === '\n' || ch === '\t' ? ' ' : shownChar(ch)
-  }
-  return out
+  return joinShown(shownParts(s))
 }
 
 // Multi-line variant: newlines survive for wrapping.
 export function sanitizePanelText(s: string): string {
-  let out = ''
-  for (const ch of s) {
-    if (ch === '\n') {
-      out += ch
-    } else if (ch === '\t') {
-      out += ' '
-    } else {
-      out += shownChar(ch)
-    }
-  }
-  return out
+  return joinShown(shownParts(s, true))
 }
 
 const ESC = '\u001b'

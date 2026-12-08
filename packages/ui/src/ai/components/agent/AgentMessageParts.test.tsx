@@ -280,8 +280,9 @@ describe('approval parts', () => {
     })
   })
 
-  it('names each hidden character in what a confirm asks about, so what is approved is what runs', () => {
+  it('marks and names each hidden character in what a confirm asks about, so what is approved is what runs', () => {
     const rlo = String.fromCodePoint(0x202e)
+    const zwsp = String.fromCodePoint(0x200b)
     renderParts(
       [
         {
@@ -289,7 +290,7 @@ describe('approval parts', () => {
           id: 'h1',
           approvalKind: 'confirm',
           command: `rm -rf ./build/${rlo}gnp.daolpu`,
-          reason: `writes outside the workspace${rlo}`,
+          reason: `writes outside${zwsp} the workspace`,
         },
         {
           kind: 'approval',
@@ -302,10 +303,35 @@ describe('approval parts', () => {
       ],
       { onApprovalAnswer: vi.fn() },
     )
-    expect(screen.getByText('rm -rf ./build/‹U+202E›gnp.daolpu')).toBeInTheDocument()
-    expect(screen.getByText('writes outside the workspace‹U+202E›')).toBeInTheDocument()
-    expect(screen.getByText('Yes, and allow /srv/‹U+202E›atad for the session')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        '2 hidden characters are marked below. They can make this read as something else.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'A hidden character is marked below. It can make this read as something else.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('rm -rf ./build/', { exact: false }).textContent).toBe(
+      'rm -rf ./build/◆gnp.daolpu',
+    )
+    expect(screen.getAllByRole('img', { name: 'Text direction control U+202E' })).toHaveLength(2)
+    expect(screen.getByRole('img', { name: 'Invisible character U+200B' })).toHaveTextContent('◆')
+    expect(screen.getByRole('button', { name: /allow \/srv\// })).toHaveTextContent(
+      'Yes, and allow /srv/◆atad for the session',
+    )
     expect(document.body.textContent).not.toContain(rlo)
+    expect(document.body.textContent).not.toContain(zwsp)
+  })
+
+  it('shows a confirm without hidden characters as before, with no warning', () => {
+    renderParts([{ kind: 'approval', id: 'p1', approvalKind: 'confirm', command: 'ls -la' }], {
+      onApprovalAnswer: vi.fn(),
+    })
+    expect(screen.getByText('ls -la')).toBeInTheDocument()
+    expect(screen.queryByText(/hidden character/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1055,6 +1081,18 @@ describe('tool decisions', () => {
     )
     expect(screen.getByTestId('decision-action')).toHaveTextContent('sbatch run.sh')
     expect(screen.queryByText('Lists files in the workspace.')).toBeNull()
+  })
+
+  it('marks a hidden character in what a decided call did, as its approval did', () => {
+    renderParts([
+      call({
+        status: 'denied',
+        by: 'user',
+        action: `echo ${String.fromCodePoint(0x202e)}olleh`,
+      }),
+    ])
+    expect(screen.getByTestId('decision-action')).toHaveTextContent('echo ◆olleh')
+    expect(screen.getByRole('img', { name: 'Text direction control U+202E' })).toBeInTheDocument()
   })
 
   it('folds a plain approval into its run and keeps any other decision in view', () => {

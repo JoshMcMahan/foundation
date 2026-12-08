@@ -4,7 +4,9 @@ import {
   agentColorHex,
   bashExitCode,
   clip,
+  codePointLabel,
   fullToolArgs,
+  hiddenCount,
   isGroupableTool,
   isUserInterruptedTool,
   parseRejection,
@@ -14,6 +16,7 @@ import {
   runningCallLabel,
   sanitizeLabel,
   sanitizePanelText,
+  shownParts,
   shownResult,
   stripTerminalEscapes,
   summarizeToolArgs,
@@ -132,20 +135,39 @@ describe('sanitize', () => {
   it('strips C1 control characters, as a terminal acts on them too', () => {
     expect(sanitizeLabel(`a${char(0x9b)}31mb${char(0x85)}c`)).toBe('a31mbc')
   })
-  it('names a bidi control, so a reordered command shows in the order it runs', () => {
+  it('marks a bidi control, so a reordered command shows in the order it runs', () => {
     expect(sanitizeLabel(`rm -rf ./build/${char(0x202e)}gnp.daolpu${char(0x202c)}`)).toBe(
-      'rm -rf ./build/‹U+202E›gnp.daolpu‹U+202C›',
+      'rm -rf ./build/◆gnp.daolpu◆',
     )
-    expect(sanitizePanelText(`echo ${char(0x2067)}ok${char(0x2069)}\nls`)).toBe(
-      'echo ‹U+2067›ok‹U+2069›\nls',
-    )
+    expect(sanitizePanelText(`echo ${char(0x2067)}ok${char(0x2069)}\nls`)).toBe('echo ◆ok◆\nls')
   })
-  it('names an invisible character, so two different commands never look the same', () => {
-    expect(sanitizeLabel(`curl example${char(0x200b)}.com`)).toBe('curl example‹U+200B›.com')
-    expect(sanitizeLabel(`${char(0xfeff)}ls`)).toBe('‹U+FEFF›ls')
+  it('marks an invisible character, so two different commands never look the same', () => {
+    expect(sanitizeLabel(`curl example${char(0x200b)}.com`)).toBe('curl example◆.com')
+    expect(sanitizeLabel(`${char(0xfeff)}ls`)).toBe('◆ls')
   })
-  it('names each hidden tag character, which can carry text no one sees', () => {
-    expect(sanitizeLabel(`ls${char(0xe0041, 0xe0042)}`)).toBe('ls‹U+E0041›‹U+E0042›')
+  it('marks each hidden tag character, which can carry text no one sees', () => {
+    expect(sanitizeLabel(`ls${char(0xe0041, 0xe0042)}`)).toBe('ls◆◆')
+  })
+  it('splits text into its runs and each hidden character, by kind, for a renderer that names them', () => {
+    expect(
+      shownParts(`echo ${char(0x202e)}olleh${char(0x202c)} wor${char(0x200b)}ld\n\tx`),
+    ).toEqual([
+      'echo ',
+      { hidden: 0x202e, kind: 'direction' },
+      'olleh',
+      { hidden: 0x202c, kind: 'direction' },
+      ' wor',
+      { hidden: 0x200b, kind: 'invisible' },
+      'ld  x',
+    ])
+    expect(shownParts(`a\n${char(0x1b)}b`, true)).toEqual(['a\nb'])
+    expect(shownParts(char(0x7, 0x1b))).toEqual([])
+    expect(codePointLabel(0x200b)).toBe('U+200B')
+    expect(codePointLabel(0xe0041)).toBe('U+E0041')
+  })
+  it('counts the hidden characters in text, and not what only looks like a mark', () => {
+    expect(hiddenCount(`a${char(0x202e)}b${char(0x200b, 0xe0041)}`)).toBe(3)
+    expect(hiddenCount('◆ plain')).toBe(0)
   })
   it('keeps the joiners emoji and other scripts need', () => {
     const joined = char(0x1f469, 0x200d, 0x1f4bb, 0x20, 0x645, 0x6cc, 0x200c, 0x62e, 0x648)

@@ -33,6 +33,7 @@ import { type DiffToken, languageForPath, tokenizeDiffLines } from '../../agent/
 import {
   agentColorHex,
   fullToolArgs,
+  hiddenCount,
   isGroupableTool,
   isUnattendedToolUse,
   isUserInterruptedTool,
@@ -41,8 +42,6 @@ import {
   rollupClauses,
   runClauses,
   runningCallLabel,
-  sanitizeLabel,
-  sanitizePanelText,
   shownResult,
   summarizeToolArgs,
   toolHeaderFor,
@@ -75,6 +74,7 @@ import MessageAttachments from '../MessageAttachments'
 import { Reasoning, ReasoningBody } from '../Reasoning'
 import { AskAnswered, AskApproval } from './AskApproval'
 import { SendingMark, useAnswerSending } from './answerSending'
+import { ShownText } from './ShownText'
 
 const COLLAPSED_RESULT_LINES = 12
 
@@ -634,7 +634,7 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
           {/* biome-ignore lint/style/noJsxLiterals: a gutter glyph, not words */}
           <span aria-hidden="true">⎿</span>
           <span className="min-w-0 truncate font-mono" data-testid="decision-action">
-            {decision.action}
+            <ShownText text={decision.action} />
           </span>
         </div>
       )}
@@ -788,15 +788,24 @@ function ConfirmApproval({
     path: [t.allowPath, t.denyPath],
     call: [t.allowCall, t.denyCall],
   }[part.subject ?? 'command']
+  const hidden =
+    hiddenCount(part.command ?? '') +
+    hiddenCount(part.reason ?? '') +
+    hiddenCount(part.allowDirectoryLabel ?? '')
   return (
     <>
+      {hidden > 0 && (
+        <p className="text-xs text-(--theme-warning-text)">{t.hiddenCharacters(hidden)}</p>
+      )}
       {part.command && (
         <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
-          {sanitizePanelText(part.command)}
+          <ShownText text={part.command} multiline />
         </pre>
       )}
       {part.reason && (
-        <div className="text-xs theme-muted-text">{sanitizePanelText(part.reason)}</div>
+        <div className="text-xs theme-muted-text">
+          <ShownText text={part.reason} multiline />
+        </div>
       )}
       {expired ? (
         <div className="text-xs theme-muted-text">{t.approvalRequestExpired}</div>
@@ -823,9 +832,11 @@ function ConfirmApproval({
               className={cx(answerButton, outlinedAnswer)}
             >
               {sending === 'allowDir' && <SendingMark />}
-              {part.allowDirectoryLabel
-                ? sanitizeLabel(part.allowDirectoryLabel)
-                : t.allowDirectory}
+              {part.allowDirectoryLabel ? (
+                <ShownText text={part.allowDirectoryLabel} />
+              ) : (
+                t.allowDirectory
+              )}
             </button>
           )}
           <button

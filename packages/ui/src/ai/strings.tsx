@@ -360,6 +360,12 @@ export interface ChatStrings {
     approvalDenied: string
     /** A call nobody answered in time. */
     approvalRequestExpired: string
+    /** Above an approval whose text holds characters that show nothing, each marked where it is. */
+    hiddenCharacters: (count: number) => string
+    /** Names a marked character that changes the direction the text around it reads in. */
+    hiddenDirection: (codePoint: string) => string
+    /** Names a marked character that shows nothing. */
+    hiddenInvisible: (codePoint: string) => string
     /** A call only the person who asked for it may answer. */
     approvalWaitingOn: (name: string) => string
     /** Names the field for the reason a request is denied. */
@@ -740,6 +746,12 @@ export const defaultChatStrings: ChatStrings = {
     approvalAllowed: 'Allowed',
     approvalDenied: 'Declined',
     approvalRequestExpired: 'This request expired. Ask again to run it.',
+    hiddenCharacters: (count) =>
+      count === 1
+        ? 'A hidden character is marked below. It can make this read as something else.'
+        : `${count} hidden characters are marked below. They can make this read as something else.`,
+    hiddenDirection: (codePoint) => `Text direction control ${codePoint}`,
+    hiddenInvisible: (codePoint) => `Invisible character ${codePoint}`,
     approvalWaitingOn: (name) => `Waiting for ${name} to answer`,
     feedbackLabel: 'Feedback for the agent',
     ownAnswerLabel: 'Your answer',
