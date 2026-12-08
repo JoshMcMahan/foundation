@@ -366,6 +366,10 @@ export interface ChatStrings {
     hiddenDirection: (codePoint: string) => string
     /** Names a marked character that shows nothing. */
     hiddenInvisible: (codePoint: string) => string
+    /** Names a marked character a terminal or interpreter acts on, such as a lone carriage return. */
+    hiddenControl: (codePoint: string) => string
+    /** Names a mark in text that only keeps where a hidden character was, not which one. */
+    hiddenMark: string
     /** A call only the person who asked for it may answer. */
     approvalWaitingOn: (name: string) => string
     /** Names the field for the reason a request is denied. */
@@ -752,6 +756,8 @@ export const defaultChatStrings: ChatStrings = {
         : `${count} hidden characters are marked below. They can make this read as something else.`,
     hiddenDirection: (codePoint) => `Text direction control ${codePoint}`,
     hiddenInvisible: (codePoint) => `Invisible character ${codePoint}`,
+    hiddenControl: (codePoint) => `Control character ${codePoint}`,
+    hiddenMark: 'Hidden character',
     approvalWaitingOn: (name) => `Waiting for ${name} to answer`,
     feedbackLabel: 'Feedback for the agent',
     ownAnswerLabel: 'Your answer',

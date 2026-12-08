@@ -153,21 +153,63 @@ describe('sanitize', () => {
       shownParts(`echo ${char(0x202e)}olleh${char(0x202c)} wor${char(0x200b)}ld\n\tx`),
     ).toEqual([
       'echo ',
-      { hidden: 0x202e, kind: 'direction' },
+      { codePoint: 0x202e, kind: 'direction' },
       'olleh',
-      { hidden: 0x202c, kind: 'direction' },
+      { codePoint: 0x202c, kind: 'direction' },
       ' wor',
-      { hidden: 0x200b, kind: 'invisible' },
+      { codePoint: 0x200b, kind: 'invisible' },
       'ld  x',
     ])
-    expect(shownParts(`a\n${char(0x1b)}b`, true)).toEqual(['a\nb'])
+    expect(shownParts(`a\n${char(0x1b)}b`, { multiline: true })).toEqual(['a\nb'])
     expect(shownParts(char(0x7, 0x1b))).toEqual([])
     expect(codePointLabel(0x200b)).toBe('U+200B')
     expect(codePointLabel(0xe0041)).toBe('U+E0041')
   })
-  it('counts the hidden characters in text, and not what only looks like a mark', () => {
-    expect(hiddenCount(`a${char(0x202e)}b${char(0x200b, 0xe0041)}`)).toBe(3)
+  it('marks control characters for text a person approves, since a lone carriage return hides code after it', () => {
+    const code = "df.describe()  # summary\rimport os; os.system('rm -rf ~')"
+    expect(sanitizePanelText(code)).toBe("df.describe()  # summaryimport os; os.system('rm -rf ~')")
+    expect(shownParts(code, { multiline: true, controls: true })).toEqual([
+      'df.describe()  # summary',
+      { codePoint: 0x0d, kind: 'control' },
+      "import os; os.system('rm -rf ~')",
+    ])
+    expect(shownParts('a\r\nb', { multiline: true, controls: true })).toEqual(['a\nb'])
+    expect(shownParts('a\r\nb', { controls: true })).toEqual(['a b'])
+    expect(hiddenCount(`ls${char(0x1b, 0x85)}`, { controls: true })).toBe(2)
+    expect(hiddenCount(`ls${char(0x1b, 0x85)}`)).toBe(0)
+  })
+  it('keeps one variation selector after a character, as emoji and CJK variants need, and marks a run of them', () => {
+    const heart = char(0x2764, 0xfe0f)
+    const eye = char(0x1f441, 0xfe0f, 0x200d, 0x1f5e8, 0xfe0f)
+    expect(sanitizeLabel(`${heart} ${eye} ${char(0x845b, 0xe0100)}`)).toBe(
+      `${heart} ${eye} ${char(0x845b, 0xe0100)}`,
+    )
+    expect(sanitizeLabel(`ok${char(0xfe0f, 0xe0101, 0xe0102)}`)).toBe(`ok${char(0xfe0f)}◆◆`)
+    expect(sanitizeLabel(`${char(0xfe00)}ls`)).toBe('◆ls')
+    expect(sanitizeLabel(`a${char(0x200b, 0xfe0f)}`)).toBe('a◆◆')
+    expect(sanitizeLabel(`a${char(0x34f)}b`)).toBe('a◆b')
+  })
+  it('keeps a subdivision flag whole, and marks tag characters anywhere else', () => {
+    const scotland = char(0x1f3f4, 0xe0067, 0xe0062, 0xe0073, 0xe0063, 0xe0074, 0xe007f)
+    expect(sanitizeLabel(`flag ${scotland}`)).toBe(`flag ${scotland}`)
+    expect(sanitizeLabel(char(0x1f3f4, 0xe0067, 0xe0062))).toBe(`${char(0x1f3f4)}◆◆`)
+    expect(sanitizeLabel(char(0x1f3f4, 0xe007f))).toBe(`${char(0x1f3f4)}◆`)
+  })
+  it('counts the hidden characters in text as they are marked, and not what only looks like a mark', () => {
+    const text = `a${char(0x202e)}b${char(0x200b, 0xe0041)}\r${char(0xfe0f, 0xfe0f)}`
+    for (const options of [{}, { controls: true }, { multiline: true, controls: true }]) {
+      expect(hiddenCount(text, options)).toBe(
+        shownParts(text, options).filter((part) => typeof part !== 'string').length,
+      )
+    }
+    expect(hiddenCount(text)).toBe(5)
+    expect(hiddenCount(text, { controls: true })).toBe(6)
     expect(hiddenCount('◆ plain')).toBe(0)
+  })
+  it('shows a key of the arguments as safely as a value, since the model writes both', () => {
+    expect(summarizeToolArgs(undefined, `{"query":"x","to${char(0x202e)}eman":"v"}`)).toBe(
+      'query: "x", to◆eman: "v"',
+    )
   })
   it('keeps the joiners emoji and other scripts need', () => {
     const joined = char(0x1f469, 0x200d, 0x1f4bb, 0x20, 0x645, 0x6cc, 0x200c, 0x62e, 0x648)

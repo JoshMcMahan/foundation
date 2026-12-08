@@ -55,6 +55,7 @@ export function clip(s: string, max: number): string {
 // The joiners U+200C and U+200D stay, since emoji and several scripts need them.
 const HIDDEN: readonly (readonly [number, number])[] = [
   [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
   [0x061c, 0x061c],
   [0x115f, 0x1160],
   [0x17b4, 0x17b5],
@@ -72,7 +73,7 @@ const HIDDEN: readonly (readonly [number, number])[] = [
   [0xe0000, 0xe007f],
 ]
 
-// The hidden characters that set the direction text reads in.
+// A person is told these reorder the text around them, which a plain invisible character doesn't.
 const DIRECTION: readonly (readonly [number, number])[] = [
   [0x061c, 0x061c],
   [0x200e, 0x200f],
@@ -80,52 +81,110 @@ const DIRECTION: readonly (readonly [number, number])[] = [
   [0x2066, 0x2069],
 ]
 
+// One selector after a character picks how it's drawn, as emoji and CJK variants need. A run of them
+// draws nothing and can carry a hidden payload, so each one after the first is marked.
+const SELECTORS: readonly (readonly [number, number])[] = [
+  [0x180b, 0x180d],
+  [0x180f, 0x180f],
+  [0xfe00, 0xfe0f],
+  [0xe0100, 0xe01ef],
+]
+
+// A subdivision flag is the black flag, tag characters and a cancel tag, and is kept whole.
+const BLACK_FLAG = 0x1f3f4
+const CANCEL_TAG = 0xe007f
+
 /** Stands in for each hidden character in model-controlled text, where it was. */
 export const HIDDEN_MARK = '\u25c6'
 
-/** A direction control reorders the text around it; an invisible character shows nothing. */
-export type HiddenKind = 'direction' | 'invisible'
+/** A direction control reorders the text around it, an invisible character shows nothing, and a
+ *  control character is one a terminal or interpreter acts on, such as a lone carriage return. */
+export type HiddenKind = 'direction' | 'invisible' | 'control'
 
-/** A hidden character of model-controlled text, by code point. */
+/** A hidden character of model-controlled text. */
 export interface HiddenPart {
-  hidden: number
+  codePoint: number
   kind: HiddenKind
 }
 
 /** Model-controlled text as chrome shows it: runs of text, and each hidden character in its place. */
 export type ShownPart = string | HiddenPart
 
+export interface ShownOptions {
+  /** Keeps newlines for wrapping; otherwise they flatten to spaces. */
+  multiline?: boolean
+  /** Marks control characters instead of dropping them, for text a person approves: a lone carriage
+   *  return ends a line for an interpreter, so the code after it would run unseen. */
+  controls?: boolean
+}
+
 function within(c: number, ranges: readonly (readonly [number, number])[]): boolean {
   return ranges.some(([low, high]) => c >= low && c <= high)
 }
 
-/** Model-controlled text in the order it runs. Control characters are dropped, as a terminal would act
- *  on them, and tabs become spaces; so do newlines unless `multiline` keeps them for wrapping. */
-export function shownParts(s: string, multiline = false): ShownPart[] {
+function isControl(c: number): boolean {
+  return c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f)
+}
+
+// How far a subdivision flag starting at i runs, or i when none does.
+function flagEnd(points: readonly number[], i: number): number {
+  let j = i + 1
+  while (j < points.length && (points[j] ?? 0) >= 0xe0020 && (points[j] ?? 0) <= 0xe007e) {
+    j++
+  }
+  return j > i + 1 && points[j] === CANCEL_TAG ? j + 1 : i
+}
+
+/** Model-controlled text in the order it runs, with each hidden character in its place. Tabs become
+ *  spaces, a carriage return before a newline goes with it, and other control characters are dropped,
+ *  as a terminal would act on them, unless `controls` marks them. */
+export function shownParts(
+  s: string,
+  { multiline = false, controls = false }: ShownOptions = {},
+): ShownPart[] {
   const parts: ShownPart[] = []
+  const points = Array.from(s, (ch) => ch.codePointAt(0) ?? 0)
   let run = ''
-  for (const ch of s) {
-    if (ch === '\n' && multiline) {
-      run += ch
-      continue
-    }
-    if (ch === '\n' || ch === '\t') {
-      run += ' '
-      continue
-    }
-    const c = ch.codePointAt(0) ?? 0
-    if (c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f)) {
-      continue
-    }
-    if (!within(c, HIDDEN)) {
-      run += ch
-      continue
-    }
+  const mark = (codePoint: number, kind: HiddenKind) => {
     if (run) {
       parts.push(run)
       run = ''
     }
-    parts.push({ hidden: c, kind: within(c, DIRECTION) ? 'direction' : 'invisible' })
+    parts.push({ codePoint, kind })
+  }
+  for (let i = 0; i < points.length; i++) {
+    const c = points[i] ?? 0
+    if (c === 0x0a) {
+      run += multiline ? '\n' : ' '
+    } else if (c === 0x09) {
+      run += ' '
+    } else if (c === 0x0d && points[i + 1] === 0x0a) {
+      // The newline after it stands for both.
+    } else if (isControl(c)) {
+      if (controls) {
+        mark(c, 'control')
+      }
+    } else if (c === BLACK_FLAG && flagEnd(points, i) > i) {
+      const end = flagEnd(points, i)
+      run += String.fromCodePoint(...points.slice(i, end))
+      i = end - 1
+    } else if (within(c, SELECTORS)) {
+      const before = i > 0 ? (points[i - 1] ?? 0) : undefined
+      if (
+        before === undefined ||
+        within(before, SELECTORS) ||
+        within(before, HIDDEN) ||
+        isControl(before)
+      ) {
+        mark(c, 'invisible')
+      } else {
+        run += String.fromCodePoint(c)
+      }
+    } else if (within(c, HIDDEN)) {
+      mark(c, within(c, DIRECTION) ? 'direction' : 'invisible')
+    } else {
+      run += String.fromCodePoint(c)
+    }
   }
   if (run) {
     parts.push(run)
@@ -138,15 +197,9 @@ export function codePointLabel(c: number): string {
   return `U+${c.toString(16).toUpperCase().padStart(4, '0')}`
 }
 
-/** How many hidden characters model-controlled text holds. */
-export function hiddenCount(s: string): number {
-  let count = 0
-  for (const ch of s) {
-    if (within(ch.codePointAt(0) ?? 0, HIDDEN)) {
-      count++
-    }
-  }
-  return count
+/** How many hidden characters model-controlled text shows, counted as `shownParts` marks them. */
+export function hiddenCount(s: string, options?: ShownOptions): number {
+  return shownParts(s, options).filter((part) => typeof part !== 'string').length
 }
 
 function joinShown(parts: ShownPart[]): string {
@@ -164,7 +217,7 @@ export function sanitizeLabel(s: string): string {
 
 // Multi-line variant: newlines survive for wrapping.
 export function sanitizePanelText(s: string): string {
-  return joinShown(shownParts(s, true))
+  return joinShown(shownParts(s, { multiline: true }))
 }
 
 const ESC = '\u001b'
@@ -267,10 +320,12 @@ function formatToolArgs(
     }
     seen.add(k)
     const v = m[k]
+    // A key is the model's too, so it's shown as safely as a value.
+    const key = sanitizeLabel(k)
     const rendered =
       typeof v === 'string'
-        ? `${k}: "${clipArg(sanitizeArg(v, style), style)}"`
-        : `${k}: ${displayArg(v, style)}`
+        ? `${key}: "${clipArg(sanitizeArg(v, style), style)}"`
+        : `${key}: ${displayArg(v, style)}`
     parts.push(rendered)
   }
 

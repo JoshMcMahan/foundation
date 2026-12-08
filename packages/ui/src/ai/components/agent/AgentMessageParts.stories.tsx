@@ -632,6 +632,43 @@ export const ApprovalWithHiddenCharacters: StoryObj = {
   ),
 }
 
+// A path confirm whose directory button hides a character: the one mark there is the one the warning counts.
+export const ApprovalWithAHiddenDirectory: StoryObj = {
+  render: () => (
+    <AgentMessageParts
+      message={makeMessage({
+        content: null,
+        parts: [
+          {
+            ...makeApprovalPart({ subject: 'path', namedDirectory: true }),
+            allowDirectoryLabel: `Yes, and allow /srv/${String.fromCodePoint(0x202e)}atad for the session`,
+          },
+        ],
+      })}
+      onApprovalAnswer={logAnswer}
+    />
+  ),
+}
+
+// Code with a lone carriage return, which an interpreter reads as the end of a line: what follows it
+// would run, though it reads as part of a comment.
+export const CodeApprovalWithAControlCharacter: StoryObj = {
+  render: () => (
+    <AgentMessageParts
+      message={makeMessage({
+        content: null,
+        parts: [
+          {
+            ...makeApprovalPart({ subject: 'code' }),
+            command: "df.describe()  # summary\rimport os; os.system('rm -rf ~')",
+          },
+        ],
+      })}
+      onApprovalAnswer={logAnswer}
+    />
+  ),
+}
+
 // Denying with a reason: the field takes focus, says what it is for, and Enter
 // sends it.
 export const ApprovalFeedback: StoryObj<{ kind: 'confirm' | 'ask' }> = {
