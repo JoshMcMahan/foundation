@@ -9,8 +9,7 @@ import {
   JOINS_RIGHT,
   TRANSPARENT,
   VIRAMAS,
-  ZWJ_AFTER,
-  ZWJ_BEFORE,
+  ZWJ_PAIRS,
 } from './hiddenTables'
 import { defaultToolStrings, type ToolStrings } from './toolStrings'
 
@@ -280,7 +279,7 @@ function joinerShows(
   }
   if (joiner === 0x200d) {
     const emoji = strict
-      ? within(before, ZWJ_BEFORE) && after !== undefined && within(after, ZWJ_AFTER)
+      ? after !== undefined && ZWJ_PAIR_KEYS.has(pairKey(before, after))
       : (isPictograph(before) || before === 0xfe0f) && isPictograph(after)
     if (emoji) {
       return true
@@ -306,16 +305,38 @@ function joinerShows(
 
 // ZWJ ZWNJ ZWJ between two letters that would join keeps their joined forms but breaks the ligature
 // between them, Unicode's way to write a word without one, so the three are kept together.
-function ligatureBreak(points: readonly number[], i: number, letter: number | undefined): boolean {
+// In text a person approves, only where a ligature forms: lam with alef. Between other letters the three
+// change nothing a person sees.
+function ligatureBreak(
+  points: readonly number[],
+  i: number,
+  letter: number | undefined,
+  strict: boolean,
+): boolean {
+  const after = points[i + 3] ?? 0
   return (
     points[i] === 0x200d &&
     points[i + 1] === 0x200c &&
     points[i + 2] === 0x200d &&
     letter !== undefined &&
-    within(letter, JOINS_LEFT) &&
-    within(points[i + 3] ?? 0, JOINS_RIGHT)
+    (strict
+      ? within(letter, LAMS) && within(after, ALEFS)
+      : within(letter, JOINS_LEFT) && within(after, JOINS_RIGHT))
   )
 }
+
+const LAMS: readonly (readonly [number, number])[] = [
+  [0x0644, 0x0644],
+  [0x06b5, 0x06b8],
+]
+const ALEFS: readonly (readonly [number, number])[] = [
+  [0x0622, 0x0623],
+  [0x0625, 0x0625],
+  [0x0627, 0x0627],
+]
+
+const pairKey = (before: number, after: number) => before * 0x110000 + after
+const ZWJ_PAIR_KEYS = new Set(ZWJ_PAIRS.map(([before, after]) => pairKey(before, after)))
 
 const KHMER_SHIFTERS: readonly (readonly [number, number])[] = [[0x17c9, 0x17ca]]
 
@@ -430,7 +451,7 @@ export function shownParts(
         keep(point)
       }
       i += flag - 1
-    } else if (ligatureBreak(points, i, letter)) {
+    } else if (ligatureBreak(points, i, letter, strict)) {
       run += '\u200d\u200c\u200d'
       before = 0x200d
       i += 2

@@ -501,6 +501,26 @@ describe('approval parts', () => {
     expect(screen.getAllByTitle('Text direction control U+202E').length).toBeGreaterThanOrEqual(3)
   })
 
+  it('draws a preview as Markdown only when it is one plain code block, and any other as marked text', () => {
+    const ask = (preview: string): MessagePart => ({
+      kind: 'approval',
+      id: `m-${preview.length}`,
+      approvalKind: 'ask',
+      questions: [{ question: 'Which?', header: 'Pick', options: [{ label: 'One', preview }] }],
+    })
+    for (const preview of [
+      '```\nok\n```\n<div dir="rtl">&#x202E gpj.exe</div>',
+      '```mermaid\nA["#8238;exe.gpj"]\n```',
+      '$$\\char"202E gpj.exe$$',
+    ]) {
+      renderParts([ask(preview)], { onApprovalAnswer: vi.fn() })
+      const pane = screen.getByLabelText('Preview: One', { selector: 'section' })
+      expect(pane.querySelector('pre')?.textContent).toBe(preview)
+      expect(pane.innerHTML).not.toContain(String.fromCodePoint(0x202e))
+      cleanup()
+    }
+  })
+
   it('marks hidden characters in a notice, and tints the marks it already carries', () => {
     renderParts([{ kind: 'notice', text: `! echo ${String.fromCodePoint(0x202e)}olleh ◆◆` }])
     expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()

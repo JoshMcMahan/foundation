@@ -89,13 +89,7 @@ function answerOf(question: ApprovalQuestion, given: Given | undefined): Approva
 
 // Read as markdown only when it fences its own code.
 function PreviewText({ preview }: { preview: string }) {
-  // Markdown would draw a hidden character as it is, written out or as a character reference, so a
-  // preview with either shows as text, marked.
-  if (
-    /^ {0,3}`{3,}[^`]*$/m.test(preview) &&
-    !CHARACTER_REFERENCE.test(preview) &&
-    hiddenCount(preview, { multiline: true, strict: true }) === 0
-  ) {
+  if (plainCode(preview)) {
     return <Markdown>{preview}</Markdown>
   }
   return (
@@ -105,7 +99,25 @@ function PreviewText({ preview }: { preview: string }) {
   )
 }
 
-const CHARACTER_REFERENCE = /&(#x?[0-9a-f]+|[a-z][a-z0-9]*);/i
+// Markdown draws a preview's code highlighted, but anything outside a code block is rendered too, and
+// raw HTML, math and diagrams decode characters of their own, which the hidden check can't see in the
+// source. So only a preview that is one fenced code block, not math or a diagram, with no hidden
+// character, is drawn as Markdown; any other shows as text, marked.
+const FENCE = /^ {0,3}(`{3,}|~{3,})([^\n`]*)\n([\s\S]*?)\n? {0,3}\1[`~]*[ \t]*\n*$/
+const RENDERED_LANGUAGES = /^(math|latex|katex|tex|mermaid)\b/i
+
+function plainCode(preview: string): boolean {
+  const fence = FENCE.exec(preview)
+  if (!fence) {
+    return false
+  }
+  const [, marks = '', info = '', body = ''] = fence
+  return (
+    !RENDERED_LANGUAGES.test(info.trim()) &&
+    !new RegExp(`^ {0,3}${marks[0] === '~' ? '~' : '`'}{3,}`, 'm').test(body) &&
+    hiddenCount(preview, { multiline: true, strict: true }) === 0
+  )
+}
 
 // A pointer passing over the options doesn't flash each preview.
 const previewHoverDelay = 150

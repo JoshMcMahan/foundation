@@ -73,19 +73,19 @@ for (const [sequence] of lines('emoji-variation-sequences.txt')) {
   }
 }
 
-const zwjBefore = new Set()
-const zwjAfter = new Set()
+// The pairs a ZWJ joins in a recommended emoji sequence: checked as pairs, since the parts of two
+// sequences side by side would draw as two emoji with a ZWJ that does nothing.
+const zwjPairs = new Set()
 for (const [sequence] of lines('emoji-zwj-sequences.txt')) {
   const seq = sequence.split(/\s+/).map((h) => Number.parseInt(h, 16))
   seq.forEach((c, i) => {
     if (c !== 0x200d) {
       return
     }
-    zwjBefore.add(seq[i - 1])
-    zwjAfter.add(seq[i + 1])
+    zwjPairs.add(`${seq[i - 1]}:${seq[i + 1]}`)
     // The same sequence is often written without its presentation selector.
     if (seq[i - 1] === 0xfe0f) {
-      zwjBefore.add(seq[i - 2])
+      zwjPairs.add(`${seq[i - 2]}:${seq[i + 1]}`)
     }
   })
 }
@@ -153,12 +153,6 @@ const tables = [
     emojiDefault,
     'Variation bases drawn as emoji by default, which U+FE0E turns into text.',
   ],
-  [
-    'ZWJ_BEFORE',
-    zwjBefore,
-    'What comes just before a ZWJ in a recommended emoji sequence, written with or without its U+FE0F.',
-  ],
-  ['ZWJ_AFTER', zwjAfter, 'What comes just after a ZWJ in a recommended emoji sequence.'],
   ['JOINS_LEFT', joinsLeft, 'Letters that join to the letter after them: dual and left joining.'],
   [
     'JOINS_RIGHT',
@@ -195,4 +189,14 @@ for (const [name, set, comment] of tables) {
   }
   out.push(']', '')
 }
+out.push(
+  '// The pairs a ZWJ joins in a recommended emoji sequence, written with or without U+FE0F before it.',
+  'export const ZWJ_PAIRS: readonly (readonly [number, number])[] = [',
+)
+for (const pair of [...zwjPairs]
+  .map((key) => key.split(':').map(Number))
+  .sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+  out.push(`  [${hex(pair[0])}, ${hex(pair[1])}],`)
+}
+out.push(']', '')
 process.stdout.write(out.join('\n'))

@@ -331,6 +331,18 @@ describe('sanitize', () => {
     // Rows keep a ZWJ at a cursive word's edge, as approvals do.
     expect(hiddenCount(char(0x647, 0x200d, 0x20, 0x634))).toBe(0)
   })
+  it('keeps a ZWJ in text a person approves only between the parts it joins in a recommended sequence', () => {
+    const strict = { strict: true }
+    expect(hiddenCount(char(0x2640, 0x200d, 0x2642), strict)).toBe(1)
+    expect(hiddenCount(char(0x2764, 0x200d, 0x2764), strict)).toBe(1)
+    expect(hiddenCount(char(0x1f3c3, 0x200d, 0x2640, 0xfe0f), strict)).toBe(0)
+  })
+  it('keeps ZWJ ZWNJ ZWJ in text a person approves only where it breaks a ligature, lam with alef', () => {
+    const strict = { strict: true }
+    expect(hiddenCount(char(0x644, 0x200d, 0x200c, 0x200d, 0x627), strict)).toBe(0)
+    expect(hiddenCount(`rm ~/${char(0x628, 0x200d, 0x200c, 0x200d, 0x628)}.txt`, strict)).toBe(2)
+    expect(hiddenCount(char(0x628, 0x200d, 0x200c, 0x200d, 0x628))).toBe(0)
+  })
   it('marks the object replacement character, which can draw as a space', () => {
     expect(sanitizeLabel(`rm a${char(0xfffc)}b`)).toBe('rm a◆b')
   })
